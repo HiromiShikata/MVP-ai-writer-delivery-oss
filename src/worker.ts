@@ -1,4 +1,5 @@
 import { createApp } from './createApp';
+import type { AttemptLimiter } from './appDependencies';
 import { runScheduledTasksAndNotifyErrors } from './runScheduledTasks';
 import { OpenAiLanguageModel } from './adapter/llm/OpenAiLanguageModel';
 import { AwsSesMailSender } from './adapter/mail/AwsSesMailSender';
@@ -17,6 +18,10 @@ const worker = {
   ) {
     const app = createApp({
       database: env.DB as D1Database,
+      attemptLimiters: {
+        pair: env.ATTEMPT_PAIR_RATE_LIMITER as AttemptLimiter | undefined,
+        ip: env.ATTEMPT_IP_RATE_LIMITER as AttemptLimiter | undefined,
+      },
       languageModel: new OpenAiLanguageModel(String(env.OPENAI_API_KEY)),
       mailSender: new AwsSesMailSender(
         String(env.SES_REGION),

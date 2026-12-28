@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import { bootstrapInitialAccounts } from '../adapter/repository/D1InitialAccountBootstrap';
 import { createApp, type AppDependencies } from '../createApp';
+import type { AttemptLimiters } from '../appDependencies';
 import {
   FakeClock,
   FakeLanguageModel,
@@ -119,6 +120,7 @@ export async function createTestingApp(
     articleDeliveryEnabled?: boolean;
     selfSignupEnabled?: boolean;
     databaseSnapshot?: DatabaseSnapshot;
+    attemptLimiters?: AttemptLimiters;
   } = {},
 ): Promise<{
   app: ReturnType<typeof createApp>;
@@ -191,6 +193,7 @@ export async function createTestingApp(
     },
     articleDeliveryEnabled: options.articleDeliveryEnabled ?? true,
     selfSignupEnabled: options.selfSignupEnabled ?? false,
+    attemptLimiters: options.attemptLimiters,
   } as AppDependencies;
   return {
     app: createApp(dependencies),

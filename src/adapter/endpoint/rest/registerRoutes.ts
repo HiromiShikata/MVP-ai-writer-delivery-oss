@@ -7,6 +7,7 @@ import {
 } from '../../repository/D1InitialAccountBootstrap';
 import { permissionCodes } from '../../../shared/apiContract';
 import type { AppDependencies } from '../../../appDependencies';
+import { isAttemptRejected, rateLimitedResponse } from './attemptLimit';
 import { HTTPException } from 'hono/http-exception';
 import { notifyOperatorError } from '../../../domain/usecase/notifyOperatorError';
 import { recordOperatorErrorReport } from '../../../recordOperatorErrorReport';
@@ -383,6 +384,14 @@ export function registerRestRoutes(
         'メールアドレスとパスワードは文字列で指定してください',
         400,
       );
+    if (
+      await isAttemptRejected(
+        dependencies.attemptLimiters,
+        context.req.raw,
+        String(body.email),
+      )
+    )
+      return rateLimitedResponse();
     const user = await one(db, 'SELECT * FROM users WHERE email=?', body.email);
     if (
       !user ||
@@ -507,6 +516,14 @@ export function registerRestRoutes(
   });
   app.post('/api/password-resets', async (context) => {
     const body = await parseBody(context.req.raw);
+    if (
+      await isAttemptRejected(
+        dependencies.attemptLimiters,
+        context.req.raw,
+        null,
+      )
+    )
+      return rateLimitedResponse();
     const rows = await list(db, 'SELECT * FROM password_resets WHERE used=0');
     const reset = rows.find(
       async (row) =>
@@ -530,14 +547,24 @@ export function registerRestRoutes(
       .run();
     if (updated.meta.changes !== 1)
       return error('invalidToken', 'トークンが無効です', 400);
-    await db
-      .prepare('UPDATE users SET password_hash=? WHERE id=?')
-      .bind(await hash(String(body.password)), found.user_id)
-      .run();
+    await db.batch([
+      db
+        .prepare('UPDATE users SET password_hash=? WHERE id=?')
+        .bind(await hash(String(body.password)), found.user_id),
+      db.prepare('DELETE FROM sessions WHERE user_id=?').bind(found.user_id),
+    ]);
     void reset;
     return new Response(null, { status: 204 });
   });
   app.get('/api/invitations/:token', async (context) => {
+    if (
+      await isAttemptRejected(
+        dependencies.attemptLimiters,
+        context.req.raw,
+        null,
+      )
+    )
+      return rateLimitedResponse();
     const rows = await list(
       db,
       'SELECT i.*,r.name role_name,t.name tenant_name FROM invitations i JOIN roles r ON r.id=i.role_id JOIN tenants t ON t.id=r.tenant_id WHERE i.status="pending"',
@@ -560,6 +587,14 @@ export function registerRestRoutes(
   });
   app.post('/api/invitations/:token/acceptance', async (context) => {
     const body = await parseBody(context.req.raw);
+    if (
+      await isAttemptRejected(
+        dependencies.attemptLimiters,
+        context.req.raw,
+        null,
+      )
+    )
+      return rateLimitedResponse();
     const rows = await list(
       db,
       'SELECT * FROM invitations WHERE status="pending"',
@@ -775,11 +810,24 @@ export function registerRestRoutes(
       'seriesArticleView',
     );
     if ('response' in guard) return guard.response;
-    const rows = await list(
+    const allRows = await list(
       db,
       'SELECT d.id AS delivery_id,d.article_id,r.title AS article_title,d.channel_id AS delivery_channel_id,c.name AS channel_name,d.scheduled_at,d.status FROM deliveries d JOIN articles a ON a.id=d.article_id JOIN revisions r ON r.article_id=a.id AND r.number=(SELECT MAX(number) FROM revisions WHERE article_id=a.id) JOIN series s ON s.id=a.series_id JOIN delivery_channels c ON c.id=d.channel_id WHERE s.tenant_id=? ORDER BY d.scheduled_at',
       guard.tenant.id,
     );
+    const rows = (
+      await Promise.all(
+        allRows.map(async (row) =>
+          (await canSeeChannel(
+            String(guard.user.id),
+            String(guard.tenant.id),
+            String(row.delivery_channel_id),
+          ))
+            ? row
+            : null,
+        ),
+      )
+    ).filter((row): row is Record<string, unknown> => row !== null);
     return json({
       items: rows.map((row) => ({
         deliveryId: row.delivery_id,
