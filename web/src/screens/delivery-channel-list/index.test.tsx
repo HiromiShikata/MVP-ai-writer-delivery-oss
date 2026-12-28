@@ -42,14 +42,20 @@ const list = {
 };
 
 const installFetch = () => {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(String(input), 'https://writer.example.test').pathname;
-    if (path === '/api/session')
-      return new Response(JSON.stringify(session), { status: 200 });
-    if (path === '/api/tenants/example-corp/delivery-channels' && !init?.method)
-      return new Response(JSON.stringify(list), { status: 200 });
-    return new Response('{}', { status: 200 });
-  });
+  const fetchMock = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'https://writer.example.test')
+        .pathname;
+      if (path === '/api/session')
+        return new Response(JSON.stringify(session), { status: 200 });
+      if (
+        path === '/api/tenants/example-corp/delivery-channels' &&
+        !init?.method
+      )
+        return new Response(JSON.stringify(list), { status: 200 });
+      return new Response('{}', { status: 200 });
+    },
+  );
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 };
@@ -66,7 +72,9 @@ describe('delivery channel list screen', () => {
     render(<App />);
 
     const savedRow = (
-      await screen.findByText('連携保存済みの配信', undefined, { timeout: 5000 })
+      await screen.findByText('連携保存済みの配信', undefined, {
+        timeout: 5000,
+      })
     ).closest('tr');
     const unsavedRow = screen.getByText('連携未保存の配信').closest('tr');
     expect(savedRow).not.toBeNull();
@@ -78,6 +86,8 @@ describe('delivery channel list screen', () => {
       within(unsavedRow as HTMLElement).getByText('未設定'),
     ).toBeInTheDocument();
     expect(within(savedRow as HTMLElement).queryByText('未設定')).toBeNull();
-    expect(within(unsavedRow as HTMLElement).queryByText('設定済み')).toBeNull();
+    expect(
+      within(unsavedRow as HTMLElement).queryByText('設定済み'),
+    ).toBeNull();
   });
 });

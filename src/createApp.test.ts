@@ -995,9 +995,7 @@ describe('REST contract on a real D1 application', () => {
       total: number;
     };
     expect(body.total).toBe(2);
-    expect(
-      body.items.map((item) => [item.id, item.hasIntegration]),
-    ).toEqual([
+    expect(body.items.map((item) => [item.id, item.hasIntegration])).toEqual([
       [savedChannelId, true],
       [unsavedChannelId, false],
     ]);
