@@ -1,0 +1,67 @@
+import { createApp } from './createApp';
+import { runScheduledTasksAndNotifyErrors } from './runScheduledTasks';
+import { OpenAiLanguageModel } from './adapter/llm/OpenAiLanguageModel';
+import { AwsSesMailSender } from './adapter/mail/AwsSesMailSender';
+const worker = {
+  deliverySecrets: (env: Record<string, unknown>) =>
+    Object.fromEntries(
+      Object.entries(env).filter(
+        ([name, value]) =>
+          name.startsWith('DELIVERY_') && typeof value === 'string',
+      ),
+    ) as Record<string, string>,
+  async fetch(
+    request: Request,
+    env: Record<string, unknown>,
+    ctx: ExecutionContext,
+  ) {
+    const app = createApp({
+      database: env.DB as D1Database,
+      languageModel: new OpenAiLanguageModel(String(env.OPENAI_API_KEY)),
+      mailSender: new AwsSesMailSender(
+        String(env.SES_REGION),
+        String(env.SES_ACCESS_KEY_ID),
+        String(env.SES_SECRET_ACCESS_KEY),
+        String(env.MAIL_FROM),
+      ),
+      clock: { now: () => new Date() },
+      httpClient: fetch,
+      appBaseUrl: String(env.APP_BASE_URL),
+      secrets: worker.deliverySecrets(env),
+      articleDeliveryEnabled: env.ARTICLE_DELIVERY_ENABLED === 'true',
+      selfSignupEnabled: env.SELF_SIGNUP_ENABLED === 'true',
+      operatorNotificationEmail: String(env.OPERATOR_NOTIFICATION_EMAIL ?? ''),
+    });
+    return app.fetch(request, env, ctx);
+  },
+  async scheduled(
+    event: ScheduledEvent,
+    env: Record<string, unknown>,
+    ctx: ExecutionContext,
+  ) {
+    void ctx;
+    await runScheduledTasksAndNotifyErrors(
+      {
+        database: env.DB as D1Database,
+        languageModel: new OpenAiLanguageModel(String(env.OPENAI_API_KEY)),
+        mailSender: new AwsSesMailSender(
+          String(env.SES_REGION),
+          String(env.SES_ACCESS_KEY_ID),
+          String(env.SES_SECRET_ACCESS_KEY),
+          String(env.MAIL_FROM),
+        ),
+        clock: { now: () => new Date() },
+        httpClient: fetch,
+        appBaseUrl: String(env.APP_BASE_URL),
+        secrets: worker.deliverySecrets(env),
+        articleDeliveryEnabled: env.ARTICLE_DELIVERY_ENABLED === 'true',
+        selfSignupEnabled: env.SELF_SIGNUP_ENABLED === 'true',
+        operatorNotificationEmail: String(
+          env.OPERATOR_NOTIFICATION_EMAIL ?? '',
+        ),
+      },
+      new Date(event.scheduledTime),
+    );
+  },
+};
+export default worker;

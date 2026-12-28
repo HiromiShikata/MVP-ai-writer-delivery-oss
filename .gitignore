@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.wrangler/
+.storybook-out/
+storybook-static/
+.storybook/storybook.lock
+
+.dev.vars
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.keystore
+*.env
