@@ -27,8 +27,6 @@ period = 60
 [triggers]
 crons = ["* * * * *"]
 [vars]
-# When true, a missing attempt limit binding fails the request instead of allowing unlimited attempts.
-ATTEMPT_LIMIT_REQUIRED = "true"
 APP_BASE_URL = "https://mvp-ai-writer-delivery.umino-seisaku.workers.dev"
 SES_REGION = "ap-northeast-1"
 MAIL_FROM = "no-reply@uminoseisaku.com"

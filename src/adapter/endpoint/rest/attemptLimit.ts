@@ -2,31 +2,45 @@ import type { AppDependencies } from '../../../appDependencies';
 
 const unknownClientIp = 'unknown';
 
+export class AttemptLimitUnavailableError extends Error {
+  constructor() {
+    super('Attempt limit bindings are not configured for this request');
+  }
+}
+
 export const isAttemptRejected = async (
   dependencies: Pick<
     AppDependencies,
-    'attemptLimiters' | 'attemptLimitRequired'
+    'attemptLimiters' | 'attemptLimitsDisabled'
   >,
   request: Request,
   email: string | null,
 ): Promise<boolean> => {
+  if (dependencies.attemptLimitsDisabled === true) return false;
   const limiters = dependencies.attemptLimiters;
-  const required = dependencies.attemptLimitRequired === true;
   const pairLimiter = email === null ? undefined : limiters?.pair;
-  if (required && (!limiters?.ip || (email !== null && !pairLimiter)))
-    throw new Error(
-      'Attempt limit binding is not configured in this environment',
-    );
-  if (!limiters) return false;
+  if (!limiters?.ip || (email !== null && !pairLimiter))
+    throw new AttemptLimitUnavailableError();
   const clientIp = request.headers.get('cf-connecting-ip') ?? unknownClientIp;
   const outcomes = await Promise.all([
-    limiters.ip?.limit({ key: `ip:${clientIp}` }),
+    limiters.ip.limit({ key: `ip:${clientIp}` }),
     pairLimiter?.limit({
       key: `pair:${clientIp}:${(email ?? '').trim().toLowerCase()}`,
     }),
   ]);
   return outcomes.some((outcome) => outcome?.success === false);
 };
+
+export const attemptLimitUnavailableResponse = () =>
+  new Response(
+    JSON.stringify({
+      error: {
+        code: 'attempt_limit_unavailable',
+        message: 'このリクエストは現在受け付けられません',
+      },
+    }),
+    { status: 503, headers: { 'Content-Type': 'application/json' } },
+  );
 
 export const rateLimitedResponse = () =>
   new Response(

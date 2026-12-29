@@ -20,7 +20,7 @@ The D1 schema is defined by the SQL files in `migrations/`. Apply them to a loca
 ## Environment and secrets
 
 The Worker binds its D1 database as `DB`.
-The Worker also binds two rate limiters, `ATTEMPT_PAIR_RATE_LIMITER` and `ATTEMPT_IP_RATE_LIMITER`, declared in `wrangler.toml`. They limit password and token entry points. When they are absent, the app runs without attempt limits, unless `ATTEMPT_LIMIT_REQUIRED` is `true` (set in `wrangler.toml`). In that case, a request that needs a missing binding fails with a server error, so that a missing production binding is visible.
+The Worker binds two rate limiters, `ATTEMPT_PAIR_RATE_LIMITER` and `ATTEMPT_IP_RATE_LIMITER`, declared in `wrangler.toml`. They limit the password and token entry points. When a binding is missing, those entry points answer `503` and the error is recorded for the operator. For local development only, put `ATTEMPT_LIMITS_DISABLED=true` in `.dev.vars` to run without the limits; `.dev.vars` is not committed.
 
 - Worker secrets: `OPENAI_API_KEY`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, and `DELIVERY_` secrets.
 - Worker variables in `wrangler.toml`: `APP_BASE_URL`, `SES_REGION`, `MAIL_FROM`, and `ARTICLE_DELIVERY_ENABLED`.

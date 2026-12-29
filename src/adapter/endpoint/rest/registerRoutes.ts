@@ -7,7 +7,12 @@ import {
 } from '../../repository/D1InitialAccountBootstrap';
 import { permissionCodes } from '../../../shared/apiContract';
 import type { AppDependencies } from '../../../appDependencies';
-import { isAttemptRejected, rateLimitedResponse } from './attemptLimit';
+import {
+  AttemptLimitUnavailableError,
+  attemptLimitUnavailableResponse,
+  isAttemptRejected,
+  rateLimitedResponse,
+} from './attemptLimit';
 import { sha256TokenHash, sha256TokenHashPattern } from './tokenHash';
 import { HTTPException } from 'hono/http-exception';
 import { notifyOperatorError } from '../../../domain/usecase/notifyOperatorError';
@@ -93,6 +98,23 @@ export function registerRestRoutes(
   const legalDocumentRepository = new D1LegalDocumentRepository(db);
   app.onError(async (error, context) => {
     if (error instanceof HTTPException) return error.getResponse();
+    if (error instanceof AttemptLimitUnavailableError) {
+      console.error(error);
+      try {
+        await recordOperatorErrorReport(
+          dependencies.database,
+          dependencies.clock,
+          {
+            source: 'http-request',
+            summary: 'Attempt limit binding is not configured',
+            detail: error.message,
+          },
+        );
+      } catch (recordError) {
+        console.error(recordError);
+      }
+      return attemptLimitUnavailableResponse();
+    }
     if (error instanceof MalformedRequestBodyError)
       return context.text('Internal Server Error', 500);
     console.error(error);
