@@ -31,13 +31,16 @@ const material = {
   importedAt: '2026-12-27T00:00:00.000Z',
 };
 
-const installFetch = (deleteResponse: Response) => {
+const installFetch = (
+  deleteResponse: Response,
+  currentSession: typeof session = session,
+) => {
   const fetchMock = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input), 'https://writer.example.test')
         .pathname;
       if (path === '/api/session')
-        return new Response(JSON.stringify(session), { status: 200 });
+        return new Response(JSON.stringify(currentSession), { status: 200 });
       if (
         path === '/api/tenants/example-corp/source-materials/material-1' &&
         !init?.method
@@ -116,6 +119,116 @@ describe('source material detail screen', () => {
     expect(
       await waitRendered(() => screen.getByText('削除に失敗しました')),
     ).toBeInTheDocument();
+    expect(screen.getByText(material.body)).toBeInTheDocument();
+    expect(window.location.pathname).toBe(
+      '/example-corp/source-materials/material-1',
+    );
+  });
+
+  it('opens the delete confirmation and cancels without deleting the source material', async () => {
+    const fetchMock = installFetch(new Response(null, { status: 204 }), {
+      ...session,
+      featureFlags: { webOperationMenusEnabled: true },
+    });
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/source-materials/material-1',
+    );
+    render(<App />);
+
+    await waitRendered(() => screen.getByText(material.body));
+    await userEvent.setup().click(screen.getByRole('button', { name: '削除' }));
+
+    expect(
+      screen.getByRole('heading', { name: '素材を削除' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('この素材を削除しますか？')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'キャンセル' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '確認' })).toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'キャンセル' }));
+
+    expect(
+      screen.queryByRole('heading', { name: '素材を削除' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(material.body)).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input).includes(
+            '/api/tenants/example-corp/source-materials/material-1',
+          ) && init?.method === 'DELETE',
+      ),
+    ).toBe(false);
+  });
+
+  it('deletes the source material after confirming and navigates to the tenant material list', async () => {
+    const fetchMock = installFetch(new Response(null, { status: 204 }), {
+      ...session,
+      featureFlags: { webOperationMenusEnabled: true },
+    });
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/source-materials/material-1',
+    );
+    render(<App />);
+
+    await waitRendered(() => screen.getByText(material.body));
+    await userEvent.setup().click(screen.getByRole('button', { name: '削除' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: '確認' }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/tenants/example-corp/source-materials/material-1',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+    expect(
+      await waitRendered(() =>
+        screen.getByRole('heading', { name: /素材一覧/ }),
+      ),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/example-corp/source-materials');
+  });
+
+  it('closes the confirmation and keeps the source material visible when deletion is refused', async () => {
+    const fetchMock = installFetch(
+      new Response(
+        JSON.stringify({ error: { message: '削除に失敗しました' } }),
+        {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
+      {
+        ...session,
+        featureFlags: { webOperationMenusEnabled: true },
+      },
+    );
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/source-materials/material-1',
+    );
+    render(<App />);
+
+    await waitRendered(() => screen.getByText(material.body));
+    await userEvent.setup().click(screen.getByRole('button', { name: '削除' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: '確認' }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/tenants/example-corp/source-materials/material-1',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+    expect(
+      await waitRendered(() => screen.getByText('削除に失敗しました')),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: '素材を削除' }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText(material.body)).toBeInTheDocument();
     expect(window.location.pathname).toBe(
       '/example-corp/source-materials/material-1',
