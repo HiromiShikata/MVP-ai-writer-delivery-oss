@@ -79,6 +79,7 @@ export const verifySignupRequest = async (
       name: request.tenantName,
       slug: tenantSlug,
       status: 'unpaid',
+      requireTotp: false,
     },
     ownerRole: {
       id: ownerRoleId,

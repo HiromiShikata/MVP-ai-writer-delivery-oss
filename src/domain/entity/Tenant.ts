@@ -5,4 +5,5 @@ export type Tenant = {
   name: string;
   slug: string;
   status: TenantStatus;
+  requireTotp: boolean;
 };
