@@ -281,4 +281,25 @@ describe('role detail screen', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: '付与' })).toHaveLength(10);
   });
+
+  it('shows the permission count when the feature flag is disabled', async () => {
+    const disabledSession = {
+      ...session,
+      featureFlags: { webOperationMenusEnabled: false },
+    };
+    installFetch(
+      {
+        id: 'role-1',
+        tenantId: 'tenant-1',
+        name: '編集者',
+        permissions,
+        fixed: false,
+      },
+      disabledSession,
+    );
+    window.history.pushState({}, '', '/example-corp/roles/role-1');
+    render(<App />);
+    await waitRendered(() => screen.getByText('編集者'));
+    expect(screen.getByText('10 件')).toBeInTheDocument();
+  });
 });
