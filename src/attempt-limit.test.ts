@@ -159,3 +159,25 @@ describe('attempt limit on password and token entry points', () => {
     expect(ip.keys).toEqual([`ip:${clientIp}`, `ip:${clientIp}`]);
   });
 });
+
+describe('attempt limit on the delivery integration token entry', () => {
+  it('answers 429 for an integration request over the IP limit, before the token is checked', async () => {
+    const ip = new FakeAttemptLimiter(() => true);
+    const context = await createTestingApp({
+      attemptLimiters: { ip },
+    });
+
+    const response = await context.app.request(
+      '/api/delivery-integration/deliveries',
+      {
+        headers: {
+          'cf-connecting-ip': clientIp,
+          Authorization: 'Bearer not-a-real-token',
+        },
+      },
+    );
+
+    expect(response.status).toBe(429);
+    expect(ip.keys).toEqual([`ip:${clientIp}`]);
+  });
+});

@@ -113,6 +113,20 @@ async function restoreDatabaseSnapshot(
   ]);
 }
 
+function withStatementLog(database: D1Database, log: string[]): D1Database {
+  return new Proxy(database, {
+    get(target, property) {
+      if (property === 'prepare')
+        return (sql: string) => {
+          log.push(sql);
+          return target.prepare(sql);
+        };
+      const value = Reflect.get(target, property, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
 export async function createTestingApp(
   options: {
     reviewSeverities?: number[] | number[][];
@@ -121,6 +135,7 @@ export async function createTestingApp(
     selfSignupEnabled?: boolean;
     databaseSnapshot?: DatabaseSnapshot;
     attemptLimiters?: AttemptLimiters;
+    statementLog?: string[];
   } = {},
 ): Promise<{
   app: ReturnType<typeof createApp>;
@@ -131,7 +146,12 @@ export async function createTestingApp(
   mailSender: FakeMailSender;
   httpClient: RecordingHttpClient;
 }> {
-  const database = await testingMiniflare.getD1Database('DB');
+  const database = options.statementLog
+    ? withStatementLog(
+        await testingMiniflare.getD1Database('DB'),
+        options.statementLog,
+      )
+    : await testingMiniflare.getD1Database('DB');
   const wasDatabaseInitialized = testingDatabaseInitialized;
   if (!testingDatabaseInitialized) await initializeTestingDatabase(database);
   if (options.databaseSnapshot) {
