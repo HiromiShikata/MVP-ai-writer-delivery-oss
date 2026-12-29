@@ -108,9 +108,7 @@ describe('attempt limit on password and token entry points', () => {
   });
 
   it('answers 429 for password reset and does not consume the token when the IP is over its limit', async () => {
-    const context = await createTestingApp({
-      attemptLimiters: { ip: new FakeAttemptLimiter(() => true) },
-    });
+    const context = await createTestingApp();
     await context.app.request('/api/password-reset-requests', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -119,6 +117,9 @@ describe('attempt limit on password and token entry points', () => {
     const token = context.mailSender.sent
       .at(-1)
       ?.text.match(/token=([^\s]+)/)?.[1];
+    context.dependencies.attemptLimiters = {
+      ip: new FakeAttemptLimiter(() => true),
+    };
 
     const response = await context.app.request('/api/password-resets', {
       method: 'POST',
