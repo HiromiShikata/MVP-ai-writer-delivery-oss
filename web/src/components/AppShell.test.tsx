@@ -51,8 +51,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// Expected values come from origin/main, where the header has no inline style
-// and the user-name summary has no title attribute.
 const cases: Array<{
   name: string;
   element: () => HTMLElement | null;

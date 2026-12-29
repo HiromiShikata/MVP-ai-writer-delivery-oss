@@ -7,7 +7,6 @@ afterEach(() => {
   cleanup();
 });
 
-// Expected values come from origin/main, where these elements carry no inline style.
 const cases: Array<{
   name: string;
   mount: () => Promise<HTMLElement>;
@@ -127,7 +126,6 @@ describe('dropdown menu placement and dialog actions with the flag on', () => {
     const menu = screen
       .getByText('項目')
       .closest('.dropdown-content') as HTMLElement;
-    // jsdom innerWidth is 1024; menu width is mocked to 50, so the left edge is clamped to 1024 - 50 - 8.
     expect(menu.style.left).toBe('966px');
   });
 
@@ -165,7 +163,6 @@ describe('dropdown menu placement and dialog actions with the flag on', () => {
       const menu = screen
         .getByText('項目')
         .closest('.dropdown-content') as HTMLElement;
-      // The mock gives every element width 40, so the menu's left edge is 1340 - 40 = 1300.
       expect(menu.style.left).toBe('1300px');
     } finally {
       Object.defineProperty(window, 'innerWidth', {
