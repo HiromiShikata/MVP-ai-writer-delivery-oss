@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { errorResponseSchema } from './shared/apiContract';
 import { createArticlePreparation } from './testing/articlePreparation';
@@ -306,6 +307,88 @@ describe('overdue scheduled deliveries', () => {
         .bind(deliveryId)
         .first<{ scheduled_at: string }>(),
     ).toEqual({ scheduled_at: '2026-12-24T00:00:00.000Z' });
+  });
+
+  it('holds a raw offset scheduled time after normalisation instead of sending it', async () => {
+    const context = await createApprovedArticleContext({
+      reviewSeverities: [1],
+    });
+    expectSuccess(
+      await saveIntegration(context, {
+        mode: 'push',
+        endpointUrl: 'https://delivery.example.test/articles',
+        credentialReference: null,
+      }),
+    );
+    const revision = await context.dependencies.database
+      .prepare('SELECT id FROM revisions WHERE article_id=? AND number=1')
+      .bind(context.articleId)
+      .first<{ id: string }>();
+    const deliveryId = 'offset-overdue';
+    await context.dependencies.database
+      .prepare(
+        'INSERT INTO deliveries (id,article_id,channel_id,scheduled_at,status,sent_revision_id) VALUES (?,?,?,?,?,?)',
+      )
+      .bind(
+        deliveryId,
+        context.articleId,
+        context.channelId,
+        '2026-12-29T10:00:00+09:00',
+        'scheduled',
+        revision?.id,
+      )
+      .run();
+    context.clock.advance(7830);
+    await context.dependencies.database.exec(
+      await readFile('migrations/0005_normalize_scheduled_at.sql', 'utf8'),
+    );
+
+    await runScheduledTasks(context.dependencies);
+
+    expect(context.httpClient.requests).toEqual([]);
+    expect(
+      await context.dependencies.database
+        .prepare('SELECT status,scheduled_at FROM deliveries WHERE id=?')
+        .bind(deliveryId)
+        .first<{ status: string; scheduled_at: string }>(),
+    ).toEqual({
+      status: 'onHold',
+      scheduled_at: '2026-12-29T01:00:00.000Z',
+    });
+  });
+
+  it('leaves a non-parseable scheduled time unchanged during normalisation', async () => {
+    const context = await createApprovedArticleContext({
+      reviewSeverities: [1],
+    });
+    const revision = await context.dependencies.database
+      .prepare('SELECT id FROM revisions WHERE article_id=? AND number=1')
+      .bind(context.articleId)
+      .first<{ id: string }>();
+    const deliveryId = 'invalid-scheduled-at';
+    await context.dependencies.database
+      .prepare(
+        'INSERT INTO deliveries (id,article_id,channel_id,scheduled_at,status,sent_revision_id) VALUES (?,?,?,?,?,?)',
+      )
+      .bind(
+        deliveryId,
+        context.articleId,
+        context.channelId,
+        'not-a-time',
+        'scheduled',
+        revision?.id,
+      )
+      .run();
+    await context.dependencies.database.exec(
+      await readFile('migrations/0005_normalize_scheduled_at.sql', 'utf8'),
+    );
+
+    expect(
+      await context.dependencies.database
+        .prepare('SELECT scheduled_at FROM deliveries WHERE id=?')
+        .bind(deliveryId)
+        .first<{ scheduled_at: string }>(),
+    ).toEqual({ scheduled_at: 'not-a-time' });
   });
 
   it('rejects a past scheduled time on create and on reschedule of an onHold delivery', async () => {

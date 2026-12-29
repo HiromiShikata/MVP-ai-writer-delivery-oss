@@ -1,0 +1,1 @@
+UPDATE deliveries SET scheduled_at=strftime('%Y-%m-%dT%H:%M:%fZ',scheduled_at) WHERE strftime('%Y-%m-%dT%H:%M:%fZ',scheduled_at) IS NOT NULL AND scheduled_at<>strftime('%Y-%m-%dT%H:%M:%fZ',scheduled_at);
