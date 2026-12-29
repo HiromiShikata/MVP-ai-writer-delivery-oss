@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { permissionCodes } from './shared/apiContract';
 import { createTestingApp, initialAccounts, signIn } from './testing/app';
 
 describe.each([false, true])(
@@ -47,7 +48,7 @@ describe.each([false, true])(
       }
     });
 
-    it('answers the owner alias and the reshaped role only with this flag', async () => {
+    it('answers the owner alias and the owner role with the correct shape', async () => {
       const context = await createTestingApp({
         webOperationMenusEnabled: menusEnabled,
       });
@@ -66,8 +67,19 @@ describe.each([false, true])(
         { headers: { Cookie: cookie } },
       );
       expect(ownerRole.status).toBe(200);
-      const role = (await ownerRole.json()) as { permissions: unknown };
-      expect(typeof role.permissions).toBe(menusEnabled ? 'object' : 'string');
+      const role = (await ownerRole.json()) as Record<string, unknown> & {
+        permissions: unknown;
+      };
+      expect(role.permissions).toEqual(expect.arrayContaining(permissionCodes));
+      expect(role.permissions).toHaveLength(permissionCodes.length);
+      if (menusEnabled) {
+        expect(role).toHaveProperty('tenantId', expect.any(String));
+        expect(typeof role.fixed).toBe('boolean');
+      } else {
+        expect(role).toHaveProperty('tenant_id', expect.any(String));
+        expect(role).not.toHaveProperty('tenantId');
+        expect(typeof role.fixed).toBe('number');
+      }
     });
 
     it('refuses the delivery status write before validation only with the flag off', async () => {
