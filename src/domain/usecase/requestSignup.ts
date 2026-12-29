@@ -21,9 +21,7 @@ export type SignupRequestInput = {
 };
 
 export type RequestSignupRateLimitReason =
-  | 'repeat_interval'
-  | 'daily_limit'
-  | 'client_limit';
+  'repeat_interval' | 'daily_limit' | 'client_limit';
 
 export type RequestSignupResult =
   | { kind: 'accepted' }
