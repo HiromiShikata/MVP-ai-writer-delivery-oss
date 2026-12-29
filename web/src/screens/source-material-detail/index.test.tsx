@@ -56,7 +56,9 @@ afterEach(() => {
 describe('source material detail screen', () => {
   beforeAll(async () => {
     installFetch(new Response(null, { status: 204 }));
-    await warmUpScreen('/example-corp/source-materials/material-1');
+    await warmUpScreen('/example-corp/source-materials/material-1', () =>
+      screen.queryByText(material.body) !== null,
+    );
   });
 
   it('deletes the source material and navigates to the tenant material list', async () => {

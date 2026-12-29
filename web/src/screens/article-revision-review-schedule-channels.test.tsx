@@ -145,7 +145,9 @@ afterEach(() => {
 describe('article revision and delivery screens', () => {
   beforeAll(async () => {
     installFetch();
-    await warmUpScreen('/example-corp/articles/article-1');
+    await warmUpScreen('/example-corp/articles/article-1', () =>
+      screen.queryByText('最新版の本文') !== null,
+    );
   });
 
   it('uses the latest revision by default, keeps revision in tab URLs, filters reviews, and approves the shown revision', async () => {
