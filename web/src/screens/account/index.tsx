@@ -35,6 +35,19 @@ export default function AccountScreen(): JSX.Element {
           </div>
         </CardContent>
       </Card>
+      <Card>
+        <CardHeader>
+          <h2>セキュリティ</h2>
+        </CardHeader>
+        <CardContent>
+          <a href="/account/security">二要素認証</a>
+          {tenant?.isOwner && (
+            <a href={`/${tenant.slug}/settings/security`}>
+              テナントのセキュリティ設定
+            </a>
+          )}
+        </CardContent>
+      </Card>
     </>
   );
 }

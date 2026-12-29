@@ -9,6 +9,8 @@ import SignupScreen from './screens/signup';
 import SignupVerifyScreen from './screens/signup-verify';
 import { SelfSignupGate } from './screens/self-signup-gate';
 import Account from './screens/account';
+import AccountSecurity from './screens/account-security';
+import TenantSecurity from './screens/tenant-security';
 import SeriesList from './screens/series-list';
 import SeriesNew from './screens/series-new';
 import SeriesDetail from './screens/series-detail';
@@ -85,6 +87,22 @@ export function App(): JSX.Element {
             element={
               <Protected>
                 <Account />
+              </Protected>
+            }
+          />
+          <Route
+            path="/account/security"
+            element={
+              <Protected>
+                <AccountSecurity />
+              </Protected>
+            }
+          />
+          <Route
+            path="/:slug/settings/security"
+            element={
+              <Protected>
+                <TenantSecurity />
               </Protected>
             }
           />

@@ -607,3 +607,22 @@ button {
     gap: 26px;
   }
 }
+
+.recovery-codes-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.recovery-codes-actions .ui-button {
+  white-space: nowrap;
+}
+
+.totp-enrollment {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+}
