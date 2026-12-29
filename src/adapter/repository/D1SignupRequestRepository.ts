@@ -6,6 +6,8 @@ import type {
 import type {
   SaveSignupVerificationResult,
   SignupRequestRepository,
+  SignupRequestAdmissionResult,
+  SignupRequestAdmissionWindows,
   SignupVerificationRecords,
 } from '../../domain/usecase/adapter-interface/repository/SignupRequestRepository';
 
@@ -70,6 +72,68 @@ export class D1SignupRequestRepository implements SignupRequestRepository {
         request.verifiedAt,
         request.clientIp,
       )
+      .run();
+  }
+
+  public async admitSignupRequest(
+    request: SignupRequest,
+    windows: SignupRequestAdmissionWindows,
+  ): Promise<SignupRequestAdmissionResult> {
+    const result = await this.database
+      .prepare(
+        `INSERT INTO signup_requests (token_hash,email,owner_name,tenant_name,password_hash,terms_of_service_version,privacy_policy_version,specified_commercial_transactions_version,requested_at,consented_at,expires_at,status,verified_at,client_ip)
+         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?
+         WHERE NOT EXISTS (SELECT 1 FROM signup_requests WHERE email=? AND requested_at>?)
+           AND (SELECT COUNT(*) FROM signup_requests WHERE email=? AND requested_at>?) < 5
+           AND (SELECT COUNT(*) FROM signup_requests WHERE client_ip=? AND requested_at>?) < 10`,
+      )
+      .bind(
+        request.tokenHash,
+        request.email,
+        request.ownerName,
+        request.tenantName,
+        request.passwordHash,
+        request.consent.termsOfServiceVersion,
+        request.consent.privacyPolicyVersion,
+        request.consent.specifiedCommercialTransactionsVersion,
+        request.requestedAt,
+        request.consentedAt,
+        request.expiresAt,
+        request.status,
+        request.verifiedAt,
+        request.clientIp,
+        request.email,
+        windows.repeatRequestedAfter,
+        request.email,
+        windows.dailyRequestedAfter,
+        request.clientIp,
+        windows.clientRequestedAfter,
+      )
+      .run();
+    if (result.meta.changes > 0) return 'admitted';
+
+    const repeatCount = await this.countSignupRequestsByEmailRequestedAfter(
+      request.email,
+      windows.repeatRequestedAfter,
+    );
+    if (repeatCount > 0) return 'repeat_interval';
+    const dailyCount = await this.countSignupRequestsByEmailRequestedAfter(
+      request.email,
+      windows.dailyRequestedAfter,
+    );
+    if (dailyCount >= 5) return 'daily_limit';
+    const clientCount = await this.countSignupRequestsByClientIpRequestedAfter(
+      request.clientIp,
+      windows.clientRequestedAfter,
+    );
+    if (clientCount >= 10) return 'client_limit';
+    throw new Error('Signup request admission was rejected without a limit');
+  }
+
+  public async removeSignupRequest(tokenHash: string): Promise<void> {
+    await this.database
+      .prepare('DELETE FROM signup_requests WHERE token_hash=?')
+      .bind(tokenHash)
       .run();
   }
 

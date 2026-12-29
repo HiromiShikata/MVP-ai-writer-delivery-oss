@@ -21,8 +21,22 @@ export type SignupVerificationRecords = {
 
 export type SaveSignupVerificationResult = 'saved' | 'already_verified';
 
+export type SignupRequestAdmissionResult =
+  'admitted' | 'repeat_interval' | 'daily_limit' | 'client_limit';
+
+export type SignupRequestAdmissionWindows = {
+  repeatRequestedAfter: string;
+  dailyRequestedAfter: string;
+  clientRequestedAfter: string;
+};
+
 export type SignupRequestRepository = {
   saveSignupRequest(request: SignupRequest): Promise<void>;
+  admitSignupRequest?: (
+    request: SignupRequest,
+    windows: SignupRequestAdmissionWindows,
+  ) => Promise<SignupRequestAdmissionResult>;
+  removeSignupRequest?: (tokenHash: string) => Promise<void>;
   findPendingSignupRequestByTokenHash(
     tokenHash: string,
   ): Promise<SignupRequest | null>;

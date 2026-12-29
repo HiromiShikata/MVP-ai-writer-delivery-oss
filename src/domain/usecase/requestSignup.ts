@@ -102,6 +102,80 @@ const countSignupRequestsSince = (
     new Date(now.getTime() - windowMilliseconds).toISOString(),
   );
 
+const saveSignupRequestWithAdmission = async (
+  repository: SignupRequestRepository,
+  request: SignupRequest,
+  now: Date,
+): Promise<RequestSignupRateLimitReason | null> => {
+  if (repository.admitSignupRequest) {
+    const result = await repository.admitSignupRequest(request, {
+      repeatRequestedAfter: new Date(
+        now.getTime() - signupRequestRepeatIntervalMilliseconds,
+      ).toISOString(),
+      dailyRequestedAfter: new Date(
+        now.getTime() - signupRequestDailyLimitWindowMilliseconds,
+      ).toISOString(),
+      clientRequestedAfter: new Date(
+        now.getTime() - signupLimitWindowMilliseconds,
+      ).toISOString(),
+    });
+    return result === 'admitted' ? null : result;
+  }
+
+  const repeatCount = await countSignupRequestsSince(
+    repository,
+    request.email,
+    signupRequestRepeatIntervalMilliseconds,
+    now,
+  );
+  if (repeatCount > 0) return 'repeat_interval';
+  const dailyCount = await countSignupRequestsSince(
+    repository,
+    request.email,
+    signupRequestDailyLimitWindowMilliseconds,
+    now,
+  );
+  if (dailyCount >= signupRequestDailyLimitPerEmail) return 'daily_limit';
+  const clientRequestCount =
+    await repository.countSignupRequestsByClientIpRequestedAfter(
+      request.clientIp,
+      new Date(now.getTime() - signupLimitWindowMilliseconds).toISOString(),
+    );
+  if (clientRequestCount >= signupRequestLimitPerClientIp)
+    return 'client_limit';
+  await repository.saveSignupRequest(request);
+  return null;
+};
+
+const removeSignupRequestAfterMailFailure = async (
+  repository: SignupRequestRepository,
+  tokenHash: string,
+): Promise<void> => {
+  if (!repository.removeSignupRequest) return;
+  try {
+    await repository.removeSignupRequest(tokenHash);
+  } catch (cleanupError) {
+    console.error('Failed to remove signup request after mail failure', {
+      tokenHash,
+      cleanupError,
+    });
+  }
+};
+
+const sendSignupMail = async (
+  repository: SignupRequestRepository,
+  mailSender: MailSender,
+  request: SignupRequest,
+  mail: Parameters<MailSender['send']>[0],
+): Promise<void> => {
+  try {
+    await mailSender.send(mail);
+  } catch (error) {
+    await removeSignupRequestAfterMailFailure(repository, request.tokenHash);
+    throw error;
+  }
+};
+
 const consentMatchesCurrentDocuments = async (
   deps: {
     legalDocumentRepository: LegalDocumentRepository;
@@ -166,36 +240,8 @@ export const requestSignup = async (
     return { kind: 'legal_document_version_changed' };
 
   const now = deps.clock.now();
-  const repeatCount = await countSignupRequestsSince(
-    deps.signupRequestRepository,
-    input.email,
-    signupRequestRepeatIntervalMilliseconds,
-    now,
-  );
-  if (repeatCount > 0)
-    return { kind: 'rate_limited', reason: 'repeat_interval' };
-  const dailyCount = await countSignupRequestsSince(
-    deps.signupRequestRepository,
-    input.email,
-    signupRequestDailyLimitWindowMilliseconds,
-    now,
-  );
-  if (dailyCount >= signupRequestDailyLimitPerEmail)
-    return { kind: 'rate_limited', reason: 'daily_limit' };
-
-  const limitWindowStart = new Date(
-    now.getTime() - signupLimitWindowMilliseconds,
-  ).toISOString();
-  const clientRequestCount =
-    await deps.signupRequestRepository.countSignupRequestsByClientIpRequestedAfter(
-      command.clientIp,
-      limitWindowStart,
-    );
-  if (clientRequestCount >= signupRequestLimitPerClientIp)
-    return { kind: 'rate_limited', reason: 'client_limit' };
-
   if (await deps.signupRequestRepository.isEmailRegistered(input.email)) {
-    await deps.signupRequestRepository.saveSignupRequest({
+    const request: SignupRequest = {
       tokenHash: await deps.digestSignupToken(deps.createToken()),
       email: input.email,
       ownerName: input.ownerName,
@@ -208,12 +254,24 @@ export const requestSignup = async (
       expiresAt: now.toISOString(),
       status: 'registered',
       verifiedAt: null,
-    });
-    await deps.mailSender.send({
-      to: input.email,
-      subject: 'アカウントの案内',
-      text: signupRegisteredMailText(deps.appBaseUrl),
-    });
+    };
+    const limitReason = await saveSignupRequestWithAdmission(
+      deps.signupRequestRepository,
+      request,
+      now,
+    );
+    if (limitReason !== null)
+      return { kind: 'rate_limited', reason: limitReason };
+    await sendSignupMail(
+      deps.signupRequestRepository,
+      deps.mailSender,
+      request,
+      {
+        to: input.email,
+        subject: 'アカウントの案内',
+        text: signupRegisteredMailText(deps.appBaseUrl),
+      },
+    );
     return { kind: 'accepted' };
   }
 
@@ -234,8 +292,14 @@ export const requestSignup = async (
     status: 'pending',
     verifiedAt: null,
   };
-  await deps.signupRequestRepository.saveSignupRequest(request);
-  await deps.mailSender.send({
+  const limitReason = await saveSignupRequestWithAdmission(
+    deps.signupRequestRepository,
+    request,
+    now,
+  );
+  if (limitReason !== null)
+    return { kind: 'rate_limited', reason: limitReason };
+  await sendSignupMail(deps.signupRequestRepository, deps.mailSender, request, {
     to: input.email,
     subject: 'メールアドレスの確認',
     text: signupVerificationMailText(
