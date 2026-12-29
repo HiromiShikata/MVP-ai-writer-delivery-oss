@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { createApp } from './createApp';
+import { runScheduledTasks } from './runScheduledTasks';
 import { permissionCodes } from './shared/apiContract';
 import {
   captureDatabaseSnapshot,
@@ -100,6 +101,13 @@ const addedRows = (
 const countRows = async (database: D1Database, table: string) => {
   const row = await database
     .prepare(`SELECT COUNT(*) AS count FROM "${table}"`)
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+};
+
+const signupRequestCount = async (database: D1Database) => {
+  const row = await database
+    .prepare('SELECT COUNT(*) AS count FROM signup_requests')
     .first<{ count: number }>();
   return row?.count ?? 0;
 };
@@ -956,6 +964,74 @@ describe('signup request atomicity', () => {
       202, 429,
     ]);
     expect(context.mailSender.sent).toHaveLength(1);
+  });
+});
+
+describe('scheduled signup request cleanup', () => {
+  it('deletes a signup request after 48 hours and link expiry when enabled', async () => {
+    const context = await createTestingApp({ selfSignupEnabled: true });
+    await seedDocuments(context.dependencies.database, publishedDocuments);
+
+    const response = await postJson(
+      context.app,
+      signupRequestPath,
+      validRequestBody(),
+    );
+    expect(response.status).toBe(202);
+
+    context.clock.advance(49 * 60);
+    await runScheduledTasks(context.dependencies);
+
+    expect(await signupRequestCount(context.dependencies.database)).toBe(0);
+  });
+
+  it('keeps a signup request that is not older than 48 hours when enabled', async () => {
+    const context = await createTestingApp({ selfSignupEnabled: true });
+    await seedDocuments(context.dependencies.database, publishedDocuments);
+
+    const response = await postJson(
+      context.app,
+      signupRequestPath,
+      validRequestBody(),
+    );
+    expect(response.status).toBe(202);
+
+    context.clock.advance(47 * 60);
+    await runScheduledTasks(context.dependencies);
+
+    expect(await signupRequestCount(context.dependencies.database)).toBe(1);
+  });
+
+  it('keeps an old signup request when disabled', async () => {
+    const context = await createTestingApp({ selfSignupEnabled: false });
+    const requestedAt = new Date(
+      context.clock.now().getTime() - 3 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    await context.dependencies.database
+      .prepare(
+        'INSERT INTO signup_requests (token_hash,email,owner_name,tenant_name,password_hash,terms_of_service_version,privacy_policy_version,specified_commercial_transactions_version,consented_at,expires_at,status,verified_at,requested_at,client_ip) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      )
+      .bind(
+        'expired-token-hash',
+        'disabled@example.test',
+        '無効化申込者',
+        '無効化会社',
+        'stored-password-hash',
+        3,
+        5,
+        7,
+        requestedAt,
+        requestedAt,
+        'pending',
+        null,
+        requestedAt,
+        '203.0.113.8',
+      )
+      .run();
+
+    await runScheduledTasks(context.dependencies);
+
+    expect(await signupRequestCount(context.dependencies.database)).toBe(1);
   });
 });
 
