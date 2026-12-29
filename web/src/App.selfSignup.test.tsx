@@ -430,11 +430,14 @@ describe('sign-up verification screen', () => {
         '利用規約などが更新されたため、この確認リンクは使えません。もう一度申し込んでください',
       ),
     ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '申込み画面へ' })).toHaveAttribute(
+      'href',
+      '/signup',
+    );
     expect(
-      screen.getByRole('link', { name: '申込み画面へ' }),
-    ).toHaveAttribute('href', '/signup');
-    expect(
-      screen.queryByText('確認できませんでした。時間をおいて再度お試しください'),
+      screen.queryByText(
+        '確認できませんでした。時間をおいて再度お試しください',
+      ),
     ).not.toBeInTheDocument();
   });
 
