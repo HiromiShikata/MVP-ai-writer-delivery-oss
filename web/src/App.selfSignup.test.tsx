@@ -408,6 +408,36 @@ describe('sign-up verification screen', () => {
     ).toBeInTheDocument();
   });
 
+  it('asks the applicant to apply again when legal documents changed after submission', async () => {
+    installFetch({
+      ...unauthenticatedRoutes,
+      'POST /api/signup-verifications': {
+        status: 409,
+        body: {
+          error: {
+            code: 'legal_document_version_changed',
+            message: 'legal documents changed',
+          },
+        },
+      },
+    });
+    window.history.pushState({}, '', '/signup/verify?token=abc');
+
+    render(<App />);
+
+    expect(
+      await screen.findByText(
+        '利用規約などが更新されたため、この確認リンクは使えません。もう一度申し込んでください',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: '申込み画面へ' }),
+    ).toHaveAttribute('href', '/signup');
+    expect(
+      screen.queryByText('確認できませんでした。時間をおいて再度お試しください'),
+    ).not.toBeInTheDocument();
+  });
+
   it('verifies the token exactly once and shows success under React.StrictMode', async () => {
     let verificationCalls = 0;
     const fetchMock = vi.fn(
