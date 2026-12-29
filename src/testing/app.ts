@@ -135,7 +135,7 @@ export async function createTestingApp(
     selfSignupEnabled?: boolean;
     databaseSnapshot?: DatabaseSnapshot;
     attemptLimiters?: AttemptLimiters;
-    attemptLimitRequired?: boolean;
+    attemptLimitsDisabled?: boolean;
     statementLog?: string[];
   } = {},
 ): Promise<{
@@ -215,7 +215,8 @@ export async function createTestingApp(
     articleDeliveryEnabled: options.articleDeliveryEnabled ?? true,
     selfSignupEnabled: options.selfSignupEnabled ?? false,
     attemptLimiters: options.attemptLimiters,
-    attemptLimitRequired: options.attemptLimitRequired ?? false,
+    attemptLimitsDisabled:
+      options.attemptLimitsDisabled ?? options.attemptLimiters === undefined,
   } as AppDependencies;
   return {
     app: createApp(dependencies),

@@ -120,6 +120,7 @@ describe('attempt limit on password and token entry points', () => {
     context.dependencies.attemptLimiters = {
       ip: new FakeAttemptLimiter(() => true),
     };
+    context.dependencies.attemptLimitsDisabled = false;
 
     const response = await context.app.request('/api/password-resets', {
       method: 'POST',
@@ -183,10 +184,10 @@ describe('attempt limit on the delivery integration token entry', () => {
   });
 });
 
-describe('a missing attempt limit binding in a required environment', () => {
-  it('fails the request instead of allowing unlimited attempts', async () => {
+describe('a missing attempt limit binding', () => {
+  it('refuses the attempt-limited entry point with 503 unless the local development setting is given', async () => {
     const context = await createTestingApp({
-      attemptLimitRequired: true,
+      attemptLimitsDisabled: false,
     });
 
     const response = await context.app.request('/api/session', {
@@ -198,7 +199,9 @@ describe('a missing attempt limit binding in a required environment', () => {
       }),
     });
 
-    expect(response.status).toBe(500);
-    expect(response.status).not.toBe(200);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'attempt_limit_unavailable' },
+    });
   });
 });
