@@ -18,6 +18,10 @@ export type DatabaseSnapshot = ReadonlyArray<{
   readonly rows: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }>;
 
+export const testTotpEncryptionKey = btoa(
+  String.fromCharCode(...Array.from({ length: 32 }, (_, index) => 200 - index)),
+);
+
 export const initialAccounts = {
   superAdmin: {
     email: 'superadmin@example.test',
@@ -159,6 +163,7 @@ export async function createTestingApp(
     httpResponses?: Response[];
     articleDeliveryEnabled?: boolean;
     selfSignupEnabled?: boolean;
+    totpEncryptionKey?: string | null;
     databaseSnapshot?: DatabaseSnapshot;
     attemptLimiters?: AttemptLimiters;
     attemptLimitsDisabled?: boolean;
@@ -233,6 +238,10 @@ export async function createTestingApp(
     attemptLimiters: options.attemptLimiters,
     attemptLimitsDisabled:
       options.attemptLimitsDisabled ?? options.attemptLimiters === undefined,
+    totpEncryptionKey:
+      options.totpEncryptionKey === undefined
+        ? testTotpEncryptionKey
+        : options.totpEncryptionKey,
   } as AppDependencies;
   return {
     app: createApp(dependencies),

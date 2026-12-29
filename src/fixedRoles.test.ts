@@ -285,7 +285,7 @@ describe('fixed roles and tenant-scoped user membership', () => {
       .bind(initialAccounts.owner.email)
       .first<{ id: string }>();
     await context.dependencies.database
-      .prepare('INSERT INTO tenants VALUES (?,?,?,?)')
+      .prepare('INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)')
       .bind('tenant-2', '架空制作株式会社 検証', 'second', 'active')
       .run();
     await context.dependencies.database
@@ -351,7 +351,7 @@ describe('fixed roles and tenant-scoped user membership', () => {
       .bind(initialAccounts.owner.email)
       .first<{ id: string }>();
     await context.dependencies.database
-      .prepare('INSERT INTO tenants VALUES (?,?,?,?)')
+      .prepare('INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)')
       .bind('tenant-2', '架空制作株式会社 検証', 'second', 'active')
       .run();
     await context.dependencies.database
@@ -445,7 +445,7 @@ describe('fixed roles and tenant-scoped user membership', () => {
       .bind('example-corp', 'Owner')
       .first<{ id: string }>();
     await context.dependencies.database
-      .prepare('INSERT INTO tenants VALUES (?,?,?,?)')
+      .prepare('INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)')
       .bind('tenant-2', '架空制作株式会社 検証', 'second', 'active')
       .run();
     await context.dependencies.database

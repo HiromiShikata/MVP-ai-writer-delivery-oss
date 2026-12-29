@@ -26,14 +26,40 @@ import { requestSignup } from '../../../domain/usecase/requestSignup';
 import { verifySignupRequest } from '../../../domain/usecase/verifySignupRequest';
 import { D1SignupRequestRepository } from '../../repository/D1SignupRequestRepository';
 import { webCryptoSha256Hex } from '../../crypto/WebCryptoSha256Hex';
+import { webCryptoHmacSha1 } from '../../crypto/webCryptoHmacSha1';
+import { webCryptoRandomBytes } from '../../crypto/webCryptoRandomBytes';
+import { createWebCryptoAes256GcmCipher } from '../../crypto/WebCryptoAes256GcmCipher';
+import { qrCodeGeneratorSvg } from '../../qr/QrCodeGeneratorSvg';
+import { D1UserTotpCredentialRepository } from '../../repository/D1UserTotpCredentialRepository';
+import { D1TotpLoginChallengeRepository } from '../../repository/D1TotpLoginChallengeRepository';
+import { D1TenantRepository } from '../../repository/D1TenantRepository';
+import { D1SessionRepository } from '../../repository/D1SessionRepository';
+import { D1AuditLogRepository } from '../../repository/D1AuditLogRepository';
+import { loginStepDecide } from '../../../domain/usecase/loginStepDecide';
+import { totpLoginChallengeCreate } from '../../../domain/usecase/totpLoginChallengeCreate';
+import { totpLoginCodeVerify } from '../../../domain/usecase/totpLoginCodeVerify';
+import { totpLoginRecoveryCodeVerify } from '../../../domain/usecase/totpLoginRecoveryCodeVerify';
+import { userTotpCredentialCreate } from '../../../domain/usecase/userTotpCredentialCreate';
+import { userTotpCredentialUpdate } from '../../../domain/usecase/userTotpCredentialUpdate';
+import { userTotpCredentialDelete } from '../../../domain/usecase/userTotpCredentialDelete';
+import { userTotpRecoveryCodesUpdate } from '../../../domain/usecase/userTotpRecoveryCodesUpdate';
+import { userTotpCredentialReset } from '../../../domain/usecase/userTotpCredentialReset';
+import { tenantSecurityGet } from '../../../domain/usecase/tenantSecurityGet';
+import { tenantTotpRequirementUpdate } from '../../../domain/usecase/tenantTotpRequirementUpdate';
+import {
+  isTotpLoginChallengeExpired,
+  type TotpLoginChallengePurpose,
+} from '../../../domain/entity/TotpLoginChallenge';
+import type { TotpSecretCipher } from '../../../domain/usecase/adapter-interface/TotpSecretCipher';
 
 export type { AppDependencies } from '../../../appDependencies';
 const newId = () => crypto.randomUUID();
-const signupToken = () =>
+const opaqueToken = () =>
   btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
+const totpIssuer = 'AI Writer Delivery';
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -289,7 +315,7 @@ export function registerRestRoutes(
         appBaseUrl: dependencies.appBaseUrl,
         hashSecret: hash,
         digestSignupToken: webCryptoSha256Hex,
-        createToken: signupToken,
+        createToken: opaqueToken,
       },
       {
         body,
@@ -573,16 +599,36 @@ export function registerRestRoutes(
         'メールアドレスまたはパスワードが違います',
         401,
       );
-    const token = newId();
-    await db
-      .prepare('INSERT INTO sessions VALUES (?,?,?)')
-      .bind(
-        token,
-        user.id,
-        new Date(dependencies.clock.now().getTime() + 86400000).toISOString(),
-      )
-      .run();
-    return responseWithCookie({ user: await sessionUser(user) }, 200, token);
+    const hasActiveCredential =
+      (await totpCredentialRepository.findByUserId(String(user.id)))?.status ===
+      'active';
+    const requiredByTenant =
+      (await tenantRepository.findTotpRequiredSlugsByUserId(String(user.id)))
+        .length > 0;
+    const loginStep = loginStepDecide({
+      hasActiveCredential,
+      requiredByTenant,
+    });
+    if (loginStep === 'session') return sessionResponseFor(user, 200);
+    if (!dependencies.totpEncryptionKey) return totpUnavailable();
+    const challenge = await totpLoginChallengeCreate(
+      {
+        challengeRepository: totpChallengeRepository,
+        digestToken: webCryptoSha256Hex,
+        createToken: opaqueToken,
+        clock: dependencies.clock,
+      },
+      {
+        userId: String(user.id),
+        purpose: loginStep === 'totp' ? 'totp' : 'enrollment',
+      },
+    );
+    return loginStep === 'totp'
+      ? json({ mfaRequired: true, challengeToken: challenge.challengeToken })
+      : json({
+          enrollmentRequired: true,
+          challengeToken: challenge.challengeToken,
+        });
   });
   const sessionUser = async (user: Record<string, unknown>) => {
     const roleRows = await list(
@@ -657,6 +703,373 @@ export function registerRestRoutes(
       await db.prepare('DELETE FROM sessions WHERE token=?').bind(token).run();
     return new Response(null, { status: 204 });
   });
+  const totpCredentialRepository = new D1UserTotpCredentialRepository(db);
+  const totpChallengeRepository = new D1TotpLoginChallengeRepository(db);
+  const tenantRepository = new D1TenantRepository(db);
+  const sessionRepository = new D1SessionRepository(db);
+  const auditLogRepository = new D1AuditLogRepository(db);
+  const totpUnavailable = () =>
+    error('two_factor_unavailable', '二要素認証は現在利用できません', 503);
+  const totpCipher = async () =>
+    dependencies.totpEncryptionKey
+      ? createWebCryptoAes256GcmCipher(dependencies.totpEncryptionKey)
+      : null;
+  const totpFactorDependencies = (cipher: TotpSecretCipher) => ({
+    credentialRepository: totpCredentialRepository,
+    tenantRepository,
+    auditLogRepository,
+    cipher,
+    hmacSha1: webCryptoHmacSha1,
+    randomBytes: webCryptoRandomBytes,
+    digestToken: webCryptoSha256Hex,
+    createId: newId,
+    verifyPassword,
+    clock: dependencies.clock,
+  });
+  const totpChallengeDependencies = (cipher: TotpSecretCipher) => ({
+    ...totpFactorDependencies(cipher),
+    challengeRepository: totpChallengeRepository,
+  });
+  const totpRecoveryChallengeDependencies = () => ({
+    credentialRepository: totpCredentialRepository,
+    challengeRepository: totpChallengeRepository,
+    tenantRepository,
+    auditLogRepository,
+    digestToken: webCryptoSha256Hex,
+    clock: dependencies.clock,
+  });
+  const totpEnrollmentDependencies = (cipher: TotpSecretCipher) => ({
+    credentialRepository: totpCredentialRepository,
+    cipher,
+    randomBytes: webCryptoRandomBytes,
+    clock: dependencies.clock,
+    qrCodeRenderer: qrCodeGeneratorSvg,
+    issuer: totpIssuer,
+  });
+  const challengeFrom = async (
+    token: string,
+    purpose: TotpLoginChallengePurpose,
+  ) => {
+    const tokenHash = await webCryptoSha256Hex(token);
+    const challenge = await totpChallengeRepository.findByTokenHash(tokenHash);
+    if (
+      !challenge ||
+      challenge.purpose !== purpose ||
+      isTotpLoginChallengeExpired(challenge, nowIso(dependencies.clock))
+    )
+      return null;
+    return { challenge, tokenHash };
+  };
+  const activeUserById = async (userId: string) => {
+    const user = await one(db, 'SELECT * FROM users WHERE id=?', userId);
+    return user && user.status === 'active' ? user : null;
+  };
+  const sessionResponseFor = async (
+    user: Record<string, unknown>,
+    status: number,
+    extra: Record<string, unknown> = {},
+  ) => {
+    const token = newId();
+    await db
+      .prepare('INSERT INTO sessions VALUES (?,?,?)')
+      .bind(
+        token,
+        user.id,
+        new Date(dependencies.clock.now().getTime() + 86400000).toISOString(),
+      )
+      .run();
+    return responseWithCookie(
+      { ...extra, user: await sessionUser(user) },
+      status,
+      token,
+    );
+  };
+  const isSixDigitBody = (value: unknown): value is string =>
+    typeof value === 'string' && /^\d{6}$/.test(value);
+  const ownerTenantGuard = async (request: Request, slug: string) => {
+    const user = await userFromRequest(request);
+    if (!user)
+      return { response: error('unauthorized', 'ログインが必要です', 401) };
+    const tenant = await tenantRepository.findBySlug(slug);
+    if (!tenant)
+      return { response: error('notFound', 'テナントが見つかりません', 404) };
+    const roles = await rolesFor(String(user.id), tenant.id);
+    if (!roles.some((role) => isOwnerRole(role, tenant.id)))
+      return { response: error('forbidden', '権限がありません', 403) };
+    return { user, tenant };
+  };
+  app.post('/api/session/totp', async (context) => {
+    const body = await parseBody(context.req.raw);
+    if (typeof body.challengeToken !== 'string' || !isSixDigitBody(body.code))
+      return error('invalid_request', '入力内容を確認してください', 400);
+    const cipher = await totpCipher();
+    if (!cipher) return totpUnavailable();
+    const result = await totpLoginCodeVerify(
+      totpChallengeDependencies(cipher),
+      { challengeToken: body.challengeToken, code: body.code },
+    );
+    if (result.kind === 'locked')
+      return error('mfa_attempts_exceeded', '試行回数が上限を超えました', 429);
+    if (result.kind !== 'verified')
+      return error('invalidCredentials', '認証コードが違います', 401);
+    const user = await activeUserById(result.userId);
+    if (!user) return error('invalidCredentials', '認証コードが違います', 401);
+    return sessionResponseFor(user, 200);
+  });
+  app.post('/api/session/recovery-code', async (context) => {
+    const body = await parseBody(context.req.raw);
+    if (
+      typeof body.challengeToken !== 'string' ||
+      typeof body.recoveryCode !== 'string'
+    )
+      return error('invalid_request', '入力内容を確認してください', 400);
+    const result = await totpLoginRecoveryCodeVerify(
+      totpRecoveryChallengeDependencies(),
+      { challengeToken: body.challengeToken, recoveryCode: body.recoveryCode },
+    );
+    if (result.kind === 'locked')
+      return error('mfa_attempts_exceeded', '試行回数が上限を超えました', 429);
+    if (result.kind !== 'verified')
+      return error('invalidCredentials', '回復コードが違います', 401);
+    const user = await activeUserById(result.userId);
+    if (!user) return error('invalidCredentials', '回復コードが違います', 401);
+    return sessionResponseFor(user, 200);
+  });
+  app.post('/api/session/totp/enrollment', async (context) => {
+    const body = await parseBody(context.req.raw);
+    if (typeof body.challengeToken !== 'string')
+      return error('invalid_request', '入力内容を確認してください', 400);
+    const found = await challengeFrom(body.challengeToken, 'enrollment');
+    if (!found) return error('invalidCredentials', '認証に失敗しました', 401);
+    const user = await activeUserById(found.challenge.userId);
+    if (!user) return error('invalidCredentials', '認証に失敗しました', 401);
+    const cipher = await totpCipher();
+    if (!cipher) return totpUnavailable();
+    const result = await userTotpCredentialCreate(
+      totpEnrollmentDependencies(cipher),
+      { userId: String(user.id), accountEmail: String(user.email) },
+    );
+    if (result.kind === 'already_enrolled')
+      return error(
+        'enrollment_not_required',
+        '二要素認証の登録は不要です',
+        409,
+      );
+    return json({ qrSvg: result.qrSvg, expiresAt: result.expiresAt });
+  });
+  app.post('/api/session/totp/enrollment/confirm', async (context) => {
+    const body = await parseBody(context.req.raw);
+    if (typeof body.challengeToken !== 'string' || !isSixDigitBody(body.code))
+      return error('invalid_request', '入力内容を確認してください', 400);
+    const found = await challengeFrom(body.challengeToken, 'enrollment');
+    if (!found) return error('invalidCredentials', '認証に失敗しました', 401);
+    const user = await activeUserById(found.challenge.userId);
+    if (!user) return error('invalidCredentials', '認証に失敗しました', 401);
+    const cipher = await totpCipher();
+    if (!cipher) return totpUnavailable();
+    const result = await userTotpCredentialUpdate(
+      totpChallengeDependencies(cipher),
+      { userId: String(user.id), code: body.code },
+    );
+    if (result.kind === 'locked')
+      return error('mfa_attempts_exceeded', '試行回数が上限を超えました', 429);
+    if (result.kind === 'invalid_or_expired_enrollment')
+      return error(
+        'invalid_or_expired_enrollment',
+        '登録の有効期限が切れています',
+        409,
+      );
+    if (result.kind === 'invalid_code')
+      return error('invalidCredentials', '認証コードが違います', 401);
+    await totpChallengeRepository.deleteByTokenHash(found.tokenHash);
+    return sessionResponseFor(user, 200, {
+      recoveryCodes: result.recoveryCodes,
+    });
+  });
+  app.get('/api/me/totp', async (context) => {
+    const user = await userFromRequest(context.req.raw);
+    if (!user) return error('unauthorized', 'ログインが必要です', 401);
+    const credential = await totpCredentialRepository.findByUserId(
+      String(user.id),
+    );
+    const enrolled = credential?.status === 'active';
+    return json({
+      enrolled,
+      recoveryCodeCount: enrolled
+        ? await totpCredentialRepository.countUnusedRecoveryCodes(
+            String(user.id),
+          )
+        : 0,
+      requiredByTenantSlugs:
+        await tenantRepository.findTotpRequiredSlugsByUserId(String(user.id)),
+    });
+  });
+  app.post('/api/me/totp/enrollment', async (context) => {
+    const user = await userFromRequest(context.req.raw);
+    if (!user) return error('unauthorized', 'ログインが必要です', 401);
+    const body = await parseBody(context.req.raw);
+    if (typeof body.currentPassword !== 'string')
+      return error('invalid_request', '入力内容を確認してください', 400);
+    if (
+      !(await verifyPassword(body.currentPassword, String(user.password_hash)))
+    )
+      return error('reauthentication_required', '再認証が必要です', 403);
+    const cipher = await totpCipher();
+    if (!cipher) return totpUnavailable();
+    const result = await userTotpCredentialCreate(
+      totpEnrollmentDependencies(cipher),
+      { userId: String(user.id), accountEmail: String(user.email) },
+    );
+    if (result.kind === 'already_enrolled')
+      return error('already_enrolled', '二要素認証は登録済みです', 409);
+    return json({ qrSvg: result.qrSvg, expiresAt: result.expiresAt });
+  });
+  app.post('/api/me/totp/enrollment/confirm', async (context) => {
+    const user = await userFromRequest(context.req.raw);
+    if (!user) return error('unauthorized', 'ログインが必要です', 401);
+    const body = await parseBody(context.req.raw);
+    if (!isSixDigitBody(body.code))
+      return error('invalid_request', '入力内容を確認してください', 400);
+    const cipher = await totpCipher();
+    if (!cipher) return totpUnavailable();
+    const result = await userTotpCredentialUpdate(
+      totpChallengeDependencies(cipher),
+      { userId: String(user.id), code: body.code },
+    );
+    if (result.kind === 'activated')
+      return json({ enrolled: true, recoveryCodes: result.recoveryCodes });
+    if (result.kind === 'locked')
+      return error('mfa_attempts_exceeded', '試行回数が上限を超えました', 429);
+    return error(
+      'invalid_or_expired_enrollment',
+      '登録の有効期限が切れています',
+      409,
+    );
+  });
+  app.post('/api/me/totp/recovery-codes', async (context) => {
+    const user = await userFromRequest(context.req.raw);
+    if (!user) return error('unauthorized', 'ログインが必要です', 401);
+    const body = await parseBody(context.req.raw);
+    if (typeof body.currentPassword !== 'string' || !isSixDigitBody(body.code))
+      return error('invalid_request', '入力内容を確認してください', 400);
+    const cipher = await totpCipher();
+    if (!cipher) return totpUnavailable();
+    const result = await userTotpRecoveryCodesUpdate(
+      totpFactorDependencies(cipher),
+      {
+        userId: String(user.id),
+        passwordHash: String(user.password_hash),
+        currentPassword: body.currentPassword,
+        code: body.code,
+      },
+    );
+    if (result.kind === 'regenerated')
+      return json({ recoveryCodes: result.recoveryCodes });
+    if (result.kind === 'not_enrolled')
+      return error('totp_not_enrolled', '二要素認証は登録されていません', 409);
+    if (result.kind === 'locked')
+      return error('mfa_attempts_exceeded', '試行回数が上限を超えました', 429);
+    return error('reauthentication_required', '再認証が必要です', 403);
+  });
+  app.delete('/api/me/totp', async (context) => {
+    const user = await userFromRequest(context.req.raw);
+    if (!user) return error('unauthorized', 'ログインが必要です', 401);
+    const body = await parseBody(context.req.raw);
+    if (typeof body.currentPassword !== 'string' || !isSixDigitBody(body.code))
+      return error('invalid_request', '入力内容を確認してください', 400);
+    const cipher = await totpCipher();
+    if (!cipher) return totpUnavailable();
+    const result = await userTotpCredentialDelete(
+      {
+        ...totpFactorDependencies(cipher),
+        sessionRepository,
+        auditLogRepository,
+        tenantRepository,
+      },
+      {
+        userId: String(user.id),
+        passwordHash: String(user.password_hash),
+        currentPassword: body.currentPassword,
+        code: body.code,
+      },
+    );
+    if (result.kind === 'deleted') return new Response(null, { status: 204 });
+    if (result.kind === 'not_enrolled')
+      return error('totp_not_enrolled', '二要素認証は登録されていません', 409);
+    if (result.kind === 'tenant_requires_totp')
+      return error(
+        'tenant_requires_totp',
+        '所属するテナントが二要素認証を必須にしています',
+        403,
+      );
+    if (result.kind === 'locked')
+      return error('mfa_attempts_exceeded', '試行回数が上限を超えました', 429);
+    return error('reauthentication_required', '再認証が必要です', 403);
+  });
+  app.get('/api/tenants/:slug/security', async (context) => {
+    const guard = await ownerTenantGuard(
+      context.req.raw,
+      context.req.param('slug'),
+    );
+    if ('response' in guard) return guard.response;
+    return json(
+      await tenantSecurityGet({ tenantRepository }, { tenant: guard.tenant }),
+    );
+  });
+  app.put('/api/tenants/:slug/security', async (context) => {
+    const guard = await ownerTenantGuard(
+      context.req.raw,
+      context.req.param('slug'),
+    );
+    if ('response' in guard) return guard.response;
+    const body = await parseBody(context.req.raw);
+    if (typeof body.requireTotp !== 'boolean')
+      return error('invalid_request', '入力内容を確認してください', 400);
+    return json(
+      await tenantTotpRequirementUpdate(
+        {
+          tenantRepository,
+          credentialRepository: totpCredentialRepository,
+          sessionRepository,
+          auditLogRepository,
+          clock: dependencies.clock,
+        },
+        {
+          tenantId: guard.tenant.id,
+          actorUserId: String(guard.user.id),
+          requireTotp: body.requireTotp,
+        },
+      ),
+    );
+  });
+  app.post('/api/tenants/:slug/users/:userId/totp-reset', async (context) => {
+    const guard = await ownerTenantGuard(
+      context.req.raw,
+      context.req.param('slug'),
+    );
+    if ('response' in guard) return guard.response;
+    const result = await userTotpCredentialReset(
+      {
+        credentialRepository: totpCredentialRepository,
+        sessionRepository,
+        challengeRepository: totpChallengeRepository,
+        tenantRepository,
+        auditLogRepository,
+        clock: dependencies.clock,
+      },
+      {
+        actorUserId: String(guard.user.id),
+        actorOwnedTenantId: guard.tenant.id,
+        tenantId: guard.tenant.id,
+        targetUserId: context.req.param('userId'),
+      },
+    );
+    if (result.kind === 'not_found')
+      return error('notFound', 'ユーザーが見つかりません', 404);
+    if (result.kind === 'forbidden')
+      return error('forbidden', '権限がありません', 403);
+    return json({ reset: true });
+  });
   app.post('/api/password-reset-requests', async (context) => {
     const body = await parseBody(context.req.raw);
     if (!isCredentialInput(body.email))
@@ -712,6 +1125,9 @@ export function registerRestRoutes(
         .prepare('UPDATE users SET password_hash=? WHERE id=?')
         .bind(await hash(String(body.password)), found.user_id),
       db.prepare('DELETE FROM sessions WHERE user_id=?').bind(found.user_id),
+      db
+        .prepare('DELETE FROM totp_login_challenges WHERE user_id=?')
+        .bind(found.user_id),
     ]);
     return new Response(null, { status: 204 });
   });
@@ -740,6 +1156,17 @@ export function registerRestRoutes(
       String(body.password).length < 12
     )
       return error('notFound', '招待が見つかりません', 404);
+    const requirementRow = await one(
+      db,
+      'SELECT t.require_totp AS require_totp FROM roles r JOIN tenants t ON t.id=r.tenant_id WHERE r.id=?',
+      invitation.role_id,
+    );
+    const acceptanceStep = loginStepDecide({
+      hasActiveCredential: false,
+      requiredByTenant: Number(requirementRow?.require_totp) === 1,
+    });
+    if (acceptanceStep === 'enrollment' && !dependencies.totpEncryptionKey)
+      return totpUnavailable();
     const userId = newId();
     const token = newId();
     await db.batch([
@@ -758,13 +1185,19 @@ export function registerRestRoutes(
       db
         .prepare('UPDATE invitations SET status="accepted" WHERE id=?')
         .bind(invitation.id),
-      db
-        .prepare('INSERT INTO sessions VALUES (?,?,?)')
-        .bind(
-          token,
-          userId,
-          new Date(dependencies.clock.now().getTime() + 86400000).toISOString(),
-        ),
+      ...(acceptanceStep === 'session'
+        ? [
+            db
+              .prepare('INSERT INTO sessions VALUES (?,?,?)')
+              .bind(
+                token,
+                userId,
+                new Date(
+                  dependencies.clock.now().getTime() + 86400000,
+                ).toISOString(),
+              ),
+          ]
+        : []),
     ]);
     const channelIds = JSON.parse(String(invitation.channel_ids)) as string[];
     for (const channelId of channelIds)
@@ -772,6 +1205,21 @@ export function registerRestRoutes(
         .prepare('INSERT OR IGNORE INTO user_channels VALUES (?,?)')
         .bind(userId, channelId)
         .run();
+    if (acceptanceStep === 'enrollment') {
+      const challenge = await totpLoginChallengeCreate(
+        {
+          challengeRepository: totpChallengeRepository,
+          digestToken: webCryptoSha256Hex,
+          createToken: opaqueToken,
+          clock: dependencies.clock,
+        },
+        { userId, purpose: 'enrollment' },
+      );
+      return json(
+        { enrollmentRequired: true, challengeToken: challenge.challengeToken },
+        201,
+      );
+    }
     return responseWithCookie({ id: userId }, 201, token);
   });
   app.post('/api/admin/tenants', async (context) => {
@@ -786,7 +1234,7 @@ export function registerRestRoutes(
       roleId = newId();
     await db.batch([
       db
-        .prepare('INSERT INTO tenants VALUES (?,?,?,?)')
+        .prepare('INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)')
         .bind(tenantId, body.name, body.slug, 'active'),
       db
         .prepare('INSERT INTO roles VALUES (?,?,?,?,?)')

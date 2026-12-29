@@ -1,0 +1,579 @@
+import type { D1Database } from '@cloudflare/workers-types';
+import { describe, expect, it } from 'vitest';
+import { webCryptoHmacSha1 } from './adapter/crypto/webCryptoHmacSha1';
+import { createWebCryptoAes256GcmCipher } from './adapter/crypto/WebCryptoAes256GcmCipher';
+import { hash } from './adapter/repository/D1InitialAccountBootstrap';
+import { totpCodeForStep, totpStepAt } from './domain/entity/TotpCode';
+import {
+  createTestingApp,
+  initialAccounts,
+  signIn,
+  testTotpEncryptionKey,
+} from './testing/app';
+
+const ownerEmail = initialAccounts.owner.email;
+const ownerPassword = initialAccounts.owner.password;
+const tenantSlug = initialAccounts.tenant.slug;
+const memberPassword = 'MemberPassword2026!';
+const newPassword = 'NewMemberPassword2026!';
+
+type Context = Awaited<ReturnType<typeof createTestingApp>>;
+
+const json = (method: string, body: unknown, cookie?: string): RequestInit => ({
+  method,
+  headers: {
+    'Content-Type': 'application/json',
+    ...(cookie ? { Cookie: cookie } : {}),
+  },
+  body: JSON.stringify(body),
+});
+
+const readJson = async (response: Response) =>
+  (await response.json()) as Record<string, unknown>;
+
+const userIdOf = async (database: D1Database, email: string) => {
+  const row = await database
+    .prepare('SELECT id FROM users WHERE email=?')
+    .bind(email)
+    .first<{ id: string }>();
+  if (!row) throw new Error(`no user ${email}`);
+  return row.id;
+};
+
+const tenantIdOf = async (database: D1Database) => {
+  const row = await database
+    .prepare('SELECT id FROM tenants WHERE slug=?')
+    .bind(tenantSlug)
+    .first<{ id: string }>();
+  if (!row) throw new Error('no tenant');
+  return row.id;
+};
+
+const secretOf = async (database: D1Database, userId: string) => {
+  const row = await database
+    .prepare(
+      'SELECT encrypted_secret, nonce FROM user_totp_credentials WHERE user_id=?',
+    )
+    .bind(userId)
+    .first<{ encrypted_secret: string; nonce: string }>();
+  if (!row) throw new Error('no credential');
+  const cipher = await createWebCryptoAes256GcmCipher(testTotpEncryptionKey);
+  return cipher.decrypt({ ciphertext: row.encrypted_secret, nonce: row.nonce });
+};
+
+const codeAt = (secret: Uint8Array, context: Context) =>
+  totpCodeForStep(
+    secret,
+    totpStepAt(context.clock.now().getTime()),
+    webCryptoHmacSha1,
+  );
+
+const enrollOwner = async (context: Context) => {
+  const { app, dependencies } = context;
+  const cookie = await signIn(app, ownerEmail, ownerPassword);
+  const start = await app.request(
+    '/api/me/totp/enrollment',
+    json('POST', { currentPassword: ownerPassword }, cookie),
+  );
+  expect(start.status).toBe(200);
+  const secret = await secretOf(
+    dependencies.database,
+    await userIdOf(dependencies.database, ownerEmail),
+  );
+  const confirm = await app.request(
+    '/api/me/totp/enrollment/confirm',
+    json('POST', { code: await codeAt(secret, context) }, cookie),
+  );
+  expect(confirm.status).toBe(200);
+  context.clock.advance(1);
+  const body = await readJson(confirm);
+  return { secret, recoveryCodes: body.recoveryCodes as string[] };
+};
+
+const passwordChallenge = async (
+  context: Context,
+  email: string,
+  password: string,
+) => {
+  const response = await context.app.request(
+    '/api/session',
+    json('POST', { email, password }),
+  );
+  return { response, body: await readJson(response) };
+};
+
+describe('two-factor login and enrollment', () => {
+  it('keeps password-only login unchanged for a user without a second factor', async () => {
+    const context = await createTestingApp();
+    const response = await context.app.request(
+      '/api/session',
+      json('POST', { email: ownerEmail, password: ownerPassword }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).toContain('session=');
+    expect(await readJson(response)).toMatchObject({
+      user: { email: ownerEmail },
+    });
+  });
+
+  it('enrols with a local QR, returns recovery codes once, stores them hashed, and then requires a code at login', async () => {
+    const context = await createTestingApp();
+    const { app, dependencies } = context;
+    const { secret, recoveryCodes } = await enrollOwner(context);
+    expect(recoveryCodes).toHaveLength(10);
+    const stored = await dependencies.database
+      .prepare('SELECT code_hash FROM user_recovery_codes')
+      .all<{ code_hash: string }>();
+    expect(stored.results).toHaveLength(10);
+    for (const row of stored.results)
+      expect(recoveryCodes).not.toContain(row.code_hash);
+
+    const { response, body } = await passwordChallenge(
+      context,
+      ownerEmail,
+      ownerPassword,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(body).toEqual({
+      mfaRequired: true,
+      challengeToken: expect.any(String),
+    });
+
+    const verified = await app.request(
+      '/api/session/totp',
+      json('POST', {
+        challengeToken: body.challengeToken,
+        code: await codeAt(secret, context),
+      }),
+    );
+    expect(verified.status).toBe(200);
+    expect(verified.headers.get('set-cookie')).toContain('session=');
+  });
+
+  it('rejects the same code again with a new challenge in the same step', async () => {
+    const context = await createTestingApp();
+    const { app } = context;
+    const { secret } = await enrollOwner(context);
+    const code = await codeAt(secret, context);
+    const first = await passwordChallenge(context, ownerEmail, ownerPassword);
+    expect(
+      (
+        await app.request(
+          '/api/session/totp',
+          json('POST', { challengeToken: first.body.challengeToken, code }),
+        )
+      ).status,
+    ).toBe(200);
+    const second = await passwordChallenge(context, ownerEmail, ownerPassword);
+    const replay = await app.request(
+      '/api/session/totp',
+      json('POST', { challengeToken: second.body.challengeToken, code }),
+    );
+    expect(replay.status).toBe(401);
+    expect(await readJson(replay)).toEqual({
+      error: { code: 'invalidCredentials', message: expect.any(String) },
+    });
+  });
+
+  it('answers 429 after five wrong codes across challenges, even for the correct code', async () => {
+    const context = await createTestingApp();
+    const { app } = context;
+    const { secret } = await enrollOwner(context);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const challenge = await passwordChallenge(
+        context,
+        ownerEmail,
+        ownerPassword,
+      );
+      const wrong = await app.request(
+        '/api/session/totp',
+        json('POST', {
+          challengeToken: challenge.body.challengeToken,
+          code: '000000',
+        }),
+      );
+      expect(wrong.status).toBe(401);
+    }
+    const blocked = await passwordChallenge(context, ownerEmail, ownerPassword);
+    const response = await app.request(
+      '/api/session/totp',
+      json('POST', {
+        challengeToken: blocked.body.challengeToken,
+        code: await codeAt(secret, context),
+      }),
+    );
+    expect(response.status).toBe(429);
+    expect(await readJson(response)).toMatchObject({
+      error: { code: 'mfa_attempts_exceeded' },
+    });
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('accepts each recovery code once', async () => {
+    const context = await createTestingApp();
+    const { app } = context;
+    const { recoveryCodes } = await enrollOwner(context);
+    const first = await passwordChallenge(context, ownerEmail, ownerPassword);
+    const used = await app.request(
+      '/api/session/recovery-code',
+      json('POST', {
+        challengeToken: first.body.challengeToken,
+        recoveryCode: recoveryCodes[0],
+      }),
+    );
+    expect(used.status).toBe(200);
+    expect(used.headers.get('set-cookie')).toContain('session=');
+    const second = await passwordChallenge(context, ownerEmail, ownerPassword);
+    const reused = await app.request(
+      '/api/session/recovery-code',
+      json('POST', {
+        challengeToken: second.body.challengeToken,
+        recoveryCode: recoveryCodes[0],
+      }),
+    );
+    expect(reused.status).toBe(401);
+    expect(reused.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('turns the tenant requirement on, revokes the unenrolled Owner session, and requires enrolment at the next login', async () => {
+    const context = await createTestingApp();
+    const { app } = context;
+    const cookie = await signIn(app, ownerEmail, ownerPassword);
+    const enable = await app.request(
+      `/api/tenants/${tenantSlug}/security`,
+      json('PUT', { requireTotp: true }, cookie),
+    );
+    expect(enable.status).toBe(200);
+    expect(await readJson(enable)).toEqual({ requireTotp: true });
+    const revoked = await app.request('/api/session', {
+      headers: { Cookie: cookie },
+    });
+    expect(revoked.status).toBe(401);
+
+    const challenge = await passwordChallenge(
+      context,
+      ownerEmail,
+      ownerPassword,
+    );
+    expect(challenge.response.headers.get('set-cookie')).toBeNull();
+    expect(challenge.body).toEqual({
+      enrollmentRequired: true,
+      challengeToken: expect.any(String),
+    });
+
+    const qr = await app.request(
+      '/api/session/totp/enrollment',
+      json('POST', { challengeToken: challenge.body.challengeToken }),
+    );
+    expect(qr.status).toBe(200);
+    expect(String((await readJson(qr)).qrSvg)).toContain('<svg');
+    const secret = await secretOf(
+      context.dependencies.database,
+      await userIdOf(context.dependencies.database, ownerEmail),
+    );
+    const confirm = await app.request(
+      '/api/session/totp/enrollment/confirm',
+      json('POST', {
+        challengeToken: challenge.body.challengeToken,
+        code: await codeAt(secret, context),
+      }),
+    );
+    expect(confirm.status).toBe(200);
+    expect(confirm.headers.get('set-cookie')).toContain('session=');
+    expect(await readJson(confirm)).toMatchObject({
+      recoveryCodes: expect.any(Array),
+    });
+  });
+
+  it('issues no session when an invitation is accepted under the requirement, and completes with enrolment', async () => {
+    const context = await createTestingApp();
+    const { app, dependencies } = context;
+    const database = dependencies.database;
+    const tenantId = await tenantIdOf(database);
+    await database.batch([
+      database
+        .prepare('UPDATE tenants SET require_totp=1 WHERE id=?')
+        .bind(tenantId),
+      database
+        .prepare(
+          "INSERT INTO roles (id,tenant_id,name,permissions,fixed) VALUES ('member-role',?,'Member','[]',0)",
+        )
+        .bind(tenantId),
+      database
+        .prepare(
+          "INSERT INTO invitations (id,token_hash,email,role_id,channel_ids,expires_at,status) VALUES ('invitation-1',?,'new@example.test','member-role','[]',?,'pending')",
+        )
+        .bind(
+          await hash('invite-token'),
+          new Date(context.clock.now().getTime() + 86400000).toISOString(),
+        ),
+    ]);
+    const accepted = await app.request(
+      '/api/invitations/invite-token/acceptance',
+      json('POST', { name: 'New Member', password: memberPassword }),
+    );
+    expect(accepted.status).toBe(201);
+    expect(accepted.headers.get('set-cookie')).toBeNull();
+    const body = await readJson(accepted);
+    expect(body).toEqual({
+      enrollmentRequired: true,
+      challengeToken: expect.any(String),
+    });
+    const sessions = await database
+      .prepare(
+        "SELECT COUNT(*) AS count FROM sessions s JOIN users u ON u.id=s.user_id WHERE u.email='new@example.test'",
+      )
+      .first<{ count: number }>();
+    expect(sessions?.count).toBe(0);
+    const userId = await userIdOf(database, 'new@example.test');
+    expect(
+      (
+        await app.request(
+          '/api/session/totp/enrollment',
+          json('POST', { challengeToken: body.challengeToken }),
+        )
+      ).status,
+    ).toBe(200);
+    const secret = await secretOf(database, userId);
+    const confirm = await app.request(
+      '/api/session/totp/enrollment/confirm',
+      json('POST', {
+        challengeToken: body.challengeToken,
+        code: await codeAt(secret, context),
+      }),
+    );
+    expect(confirm.status).toBe(200);
+    expect(confirm.headers.get('set-cookie')).toContain('session=');
+  });
+});
+
+describe('two-factor administration and recovery', () => {
+  const seedMember = async (context: Context, enrolled: boolean) => {
+    const database = context.dependencies.database;
+    const tenantId = await tenantIdOf(database);
+    await database.batch([
+      database
+        .prepare(
+          "INSERT INTO users (id,email,name,password_hash,status) VALUES ('member-1','member@example.test','Member',?,'active')",
+        )
+        .bind(await hash(memberPassword)),
+      database
+        .prepare(
+          "INSERT INTO roles (id,tenant_id,name,permissions,fixed) VALUES ('member-role',?,'Member','[]',0)",
+        )
+        .bind(tenantId),
+      database.prepare(
+        "INSERT INTO user_roles (user_id,role_id,status) VALUES ('member-1','member-role','active')",
+      ),
+    ]);
+    if (enrolled) {
+      const cipher = await createWebCryptoAes256GcmCipher(
+        testTotpEncryptionKey,
+      );
+      const encrypted = await cipher.encrypt(new Uint8Array(20).fill(5));
+      await database
+        .prepare(
+          "INSERT INTO user_totp_credentials (user_id,encrypted_secret,nonce,status,last_accepted_step,created_at,activated_at) VALUES ('member-1',?,?,'active',NULL,?,?)",
+        )
+        .bind(
+          encrypted.ciphertext,
+          encrypted.nonce,
+          context.clock.now().toISOString(),
+          context.clock.now().toISOString(),
+        )
+        .run();
+    }
+  };
+
+  it('lets the fixed Owner reset another user, revoking that user sessions and factor', async () => {
+    const context = await createTestingApp();
+    const { app, dependencies } = context;
+    await seedMember(context, true);
+    const memberChallenge = await passwordChallenge(
+      context,
+      'member@example.test',
+      memberPassword,
+    );
+    expect(memberChallenge.body).toEqual({
+      mfaRequired: true,
+      challengeToken: expect.any(String),
+    });
+    const ownerCookie = await signIn(app, ownerEmail, ownerPassword);
+    const reset = await app.request(
+      `/api/tenants/${tenantSlug}/users/member-1/totp-reset`,
+      { method: 'POST', headers: { Cookie: ownerCookie } },
+    );
+    expect(reset.status).toBe(200);
+    expect(await readJson(reset)).toEqual({ reset: true });
+    const remaining = await dependencies.database
+      .prepare(
+        "SELECT COUNT(*) AS count FROM user_totp_credentials WHERE user_id='member-1'",
+      )
+      .first<{ count: number }>();
+    expect(remaining?.count).toBe(0);
+    const afterReset = await passwordChallenge(
+      context,
+      'member@example.test',
+      memberPassword,
+    );
+    expect(afterReset.response.headers.get('set-cookie')).toContain('session=');
+  });
+
+  it('revokes sessions and pending challenges on password reset, and keeps the factor', async () => {
+    const context = await createTestingApp();
+    const { app, dependencies } = context;
+    const database = dependencies.database;
+    await seedMember(context, true);
+    await database
+      .prepare(
+        "INSERT INTO sessions (token,user_id,expires_at) VALUES ('member-session','member-1',?)",
+      )
+      .bind(new Date(context.clock.now().getTime() + 86400000).toISOString())
+      .run();
+    await database
+      .prepare(
+        "INSERT INTO password_resets (token_hash,user_id,expires_at,used) VALUES (?,'member-1',?,0)",
+      )
+      .bind(
+        await hash('reset-token'),
+        new Date(context.clock.now().getTime() + 3600000).toISOString(),
+      )
+      .run();
+    const response = await app.request(
+      '/api/password-resets',
+      json('POST', { token: 'reset-token', password: newPassword }),
+    );
+    expect(response.status).toBe(204);
+    const sessions = await database
+      .prepare(
+        "SELECT COUNT(*) AS count FROM sessions WHERE user_id='member-1'",
+      )
+      .first<{ count: number }>();
+    expect(sessions?.count).toBe(0);
+    const factor = await database
+      .prepare(
+        "SELECT status FROM user_totp_credentials WHERE user_id='member-1'",
+      )
+      .first<{ status: string }>();
+    expect(factor?.status).toBe('active');
+    const afterReset = await passwordChallenge(
+      context,
+      'member@example.test',
+      newPassword,
+    );
+    expect(afterReset.body).toEqual({
+      mfaRequired: true,
+      challengeToken: expect.any(String),
+    });
+  });
+
+  it('refuses the security settings to a non-Owner with a custom role', async () => {
+    const context = await createTestingApp();
+    const { app, dependencies } = context;
+    await seedMember(context, false);
+    await dependencies.database
+      .prepare(
+        "UPDATE roles SET permissions='[\"userManagement\"]' WHERE id='member-role'",
+      )
+      .run();
+    const cookie = await signIn(app, 'member@example.test', memberPassword);
+    const read = await app.request(`/api/tenants/${tenantSlug}/security`, {
+      headers: { Cookie: cookie },
+    });
+    expect(read.status).toBe(403);
+    const write = await app.request(
+      `/api/tenants/${tenantSlug}/security`,
+      json('PUT', { requireTotp: true }, cookie),
+    );
+    expect(write.status).toBe(403);
+    expect(await readJson(write)).toMatchObject({
+      error: { code: 'forbidden' },
+    });
+  });
+
+  it('lists each member with the authenticator state and the count not yet enrolled, and no secret', async () => {
+    const context = await createTestingApp();
+    const { app, dependencies } = context;
+    await seedMember(context, true);
+    await dependencies.database
+      .prepare(
+        "INSERT INTO users (id,email,name,password_hash,status) VALUES ('member-2','second@example.test','Second',?,'active')",
+      )
+      .bind(await hash(memberPassword))
+      .run();
+    await dependencies.database
+      .prepare(
+        "INSERT INTO user_roles (user_id,role_id,status) VALUES ('member-2','member-role','active')",
+      )
+      .run();
+    const cookie = await signIn(app, ownerEmail, ownerPassword);
+    const read = await app.request(`/api/tenants/${tenantSlug}/security`, {
+      headers: { Cookie: cookie },
+    });
+    expect(read.status).toBe(200);
+    const body = await readJson(read);
+    expect(body).toMatchObject({ requireTotp: false, notEnrolledCount: 2 });
+    expect(body.members).toEqual(
+      expect.arrayContaining([
+        {
+          id: 'member-1',
+          name: 'Member',
+          email: 'member@example.test',
+          authenticatorActive: true,
+        },
+        {
+          id: 'member-2',
+          name: 'Second',
+          email: 'second@example.test',
+          authenticatorActive: false,
+        },
+        {
+          id: await userIdOf(dependencies.database, ownerEmail),
+          name: expect.any(String),
+          email: ownerEmail,
+          authenticatorActive: false,
+        },
+      ]),
+    );
+    for (const member of body.members as Record<string, unknown>[])
+      expect(Object.keys(member).sort()).toEqual([
+        'authenticatorActive',
+        'email',
+        'id',
+        'name',
+      ]);
+  });
+
+  it('answers 503 two_factor_unavailable for enrolment, and blocks a required-tenant password login, when no key is set', async () => {
+    const context = await createTestingApp({ totpEncryptionKey: null });
+    const { app, dependencies } = context;
+    const cookie = await signIn(app, ownerEmail, ownerPassword);
+    const enrolment = await app.request(
+      '/api/me/totp/enrollment',
+      json('POST', { currentPassword: ownerPassword }, cookie),
+    );
+    expect(enrolment.status).toBe(503);
+    expect(await readJson(enrolment)).toMatchObject({
+      error: { code: 'two_factor_unavailable' },
+    });
+    await dependencies.database
+      .prepare('UPDATE tenants SET require_totp=1 WHERE slug=?')
+      .bind(tenantSlug)
+      .run();
+    const login = await passwordChallenge(context, ownerEmail, ownerPassword);
+    expect(login.response.status).toBe(503);
+    expect(login.response.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('enforces foreign keys for two-factor tables in the local D1', async () => {
+    const context = await createTestingApp();
+    await expect(
+      context.dependencies.database
+        .prepare(
+          "INSERT INTO user_totp_credentials (user_id,encrypted_secret,nonce,status,created_at) VALUES ('missing-user','x','y','pending','2026-12-24T00:00:00.000Z')",
+        )
+        .run(),
+    ).rejects.toThrow();
+  });
+});

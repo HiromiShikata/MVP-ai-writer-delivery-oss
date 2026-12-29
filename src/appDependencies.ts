@@ -26,4 +26,5 @@ export type AppDependencies = {
   articleDeliveryEnabled: boolean;
   selfSignupEnabled: boolean;
   signupRequestRepository?: SignupRequestRepository;
+  totpEncryptionKey: string | null;
 };
