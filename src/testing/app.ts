@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { beforeAll } from 'vitest';
 import { bootstrapInitialAccounts } from '../adapter/repository/D1InitialAccountBootstrap';
 import { createApp, type AppDependencies } from '../createApp';
+import type { AttemptLimiters } from '../appDependencies';
 import {
   FakeClock,
   FakeLanguageModel,
@@ -138,6 +139,20 @@ beforeAll(async () => {
   );
 });
 
+function withStatementLog(database: D1Database, log: string[]): D1Database {
+  return new Proxy(database, {
+    get(target, property) {
+      if (property === 'prepare')
+        return (sql: string) => {
+          log.push(sql);
+          return target.prepare(sql);
+        };
+      const value = Reflect.get(target, property, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
 export async function createTestingApp(
   options: {
     reviewSeverities?: number[] | number[][];
@@ -146,6 +161,9 @@ export async function createTestingApp(
     selfSignupEnabled?: boolean;
     webOperationMenusEnabled?: boolean;
     databaseSnapshot?: DatabaseSnapshot;
+    attemptLimiters?: AttemptLimiters;
+    attemptLimitsDisabled?: boolean;
+    statementLog?: string[];
   } = {},
 ): Promise<{
   app: ReturnType<typeof createApp>;
@@ -155,7 +173,9 @@ export async function createTestingApp(
   mailSender: FakeMailSender;
   httpClient: RecordingHttpClient;
 }> {
-  const database = await getTestingDatabase();
+  const database = options.statementLog
+    ? withStatementLog(await getTestingDatabase(), options.statementLog)
+    : await getTestingDatabase();
   if (!testingDatabaseInitialized) await initializeTestingDatabase(database);
   testingBaseSnapshot ??= await seedTestingBaseState(database);
   await restoreDatabaseSnapshot(
@@ -212,6 +232,9 @@ export async function createTestingApp(
     articleDeliveryEnabled: options.articleDeliveryEnabled ?? true,
     selfSignupEnabled: options.selfSignupEnabled ?? false,
     webOperationMenusEnabled: options.webOperationMenusEnabled ?? true,
+    attemptLimiters: options.attemptLimiters,
+    attemptLimitsDisabled:
+      options.attemptLimitsDisabled ?? options.attemptLimiters === undefined,
   } as AppDependencies;
   return {
     app: createApp(dependencies),

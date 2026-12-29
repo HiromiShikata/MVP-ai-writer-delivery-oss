@@ -14,6 +14,13 @@ import {
   permissionCodes,
 } from '../../../shared/apiContract';
 import type { AppDependencies } from '../../../appDependencies';
+import {
+  AttemptLimitUnavailableError,
+  attemptLimitUnavailableResponse,
+  isAttemptRejected,
+  rateLimitedResponse,
+} from './attemptLimit';
+import { sha256TokenHash, sha256TokenHashPattern } from './tokenHash';
 import { HTTPException } from 'hono/http-exception';
 import { notifyOperatorError } from '../../../domain/usecase/notifyOperatorError';
 import { recordOperatorErrorReport } from '../../../recordOperatorErrorReport';
@@ -99,6 +106,23 @@ export function registerRestRoutes(
   const legalDocumentRepository = new D1LegalDocumentRepository(db);
   app.onError(async (error, context) => {
     if (error instanceof HTTPException) return error.getResponse();
+    if (error instanceof AttemptLimitUnavailableError) {
+      console.error(error);
+      try {
+        await recordOperatorErrorReport(
+          dependencies.database,
+          dependencies.clock,
+          {
+            source: 'http-request',
+            summary: 'Attempt limit binding is not configured',
+            detail: error.message,
+          },
+        );
+      } catch (recordError) {
+        console.error(recordError);
+      }
+      return attemptLimitUnavailableResponse();
+    }
     if (error instanceof MalformedRequestBodyError)
       return context.text('Internal Server Error', 500);
     console.error(error);
@@ -143,6 +167,42 @@ export function registerRestRoutes(
   app.get('/api/public-settings', () =>
     json({ selfSignupEnabled: dependencies.selfSignupEnabled }),
   );
+  const findUnusedPasswordReset = async (token: string) => {
+    const current = await one(
+      db,
+      'SELECT * FROM password_resets WHERE token_hash=?',
+      await sha256TokenHash(token),
+    );
+    if (current) return current;
+    const legacyRows = await list(
+      db,
+      'SELECT * FROM password_resets WHERE used=0 AND expires_at>? AND token_hash NOT LIKE ?',
+      nowIso(dependencies.clock),
+      sha256TokenHashPattern,
+    );
+    for (const row of legacyRows)
+      if (await verifyPassword(token, String(row.token_hash))) return row;
+    return null;
+  };
+  const findPendingInvitation = async (token: string) => {
+    const invitationSql =
+      'SELECT i.*,r.name role_name,t.name tenant_name FROM invitations i JOIN roles r ON r.id=i.role_id JOIN tenants t ON t.id=r.tenant_id';
+    const current = await one(
+      db,
+      `${invitationSql} WHERE i.token_hash=? AND i.status="pending"`,
+      await sha256TokenHash(token),
+    );
+    if (current) return current;
+    const legacyRows = await list(
+      db,
+      `${invitationSql} WHERE i.status="pending" AND i.expires_at>? AND i.token_hash NOT LIKE ?`,
+      nowIso(dependencies.clock),
+      sha256TokenHashPattern,
+    );
+    for (const row of legacyRows)
+      if (await verifyPassword(token, String(row.token_hash))) return row;
+    return null;
+  };
   const userFromRequest = async (request: Request) => {
     const token = request.headers
       .get('Cookie')
@@ -383,6 +443,11 @@ export function registerRestRoutes(
       );
     await next();
   });
+  app.use('/api/delivery-integration/*', async (context, next) => {
+    if (await isAttemptRejected(dependencies, context.req.raw, null))
+      return rateLimitedResponse();
+    await next();
+  });
   app.post('/api/session', async (context) => {
     const body = await parseBody(context.req.raw);
     if (!isCredentialInput(body.email) || !isCredentialInput(body.password))
@@ -391,6 +456,10 @@ export function registerRestRoutes(
         'メールアドレスとパスワードは文字列で指定してください',
         400,
       );
+    if (
+      await isAttemptRejected(dependencies, context.req.raw, String(body.email))
+    )
+      return rateLimitedResponse();
     const user = await one(db, 'SELECT * FROM users WHERE email=?', body.email);
     if (
       !user ||
@@ -514,13 +583,17 @@ export function registerRestRoutes(
         'メールアドレスは文字列で指定してください',
         400,
       );
+    if (
+      await isAttemptRejected(dependencies, context.req.raw, String(body.email))
+    )
+      return rateLimitedResponse();
     const user = await one(db, 'SELECT * FROM users WHERE email=?', body.email);
     if (user) {
       const token = newId();
       await db
         .prepare('INSERT INTO password_resets VALUES (?,?,?,0)')
         .bind(
-          await hash(token),
+          await sha256TokenHash(token),
           user.id,
           new Date(dependencies.clock.now().getTime() + 3600000).toISOString(),
         )
@@ -535,15 +608,9 @@ export function registerRestRoutes(
   });
   app.post('/api/password-resets', async (context) => {
     const body = await parseBody(context.req.raw);
-    const rows = await list(db, 'SELECT * FROM password_resets WHERE used=0');
-    const reset = rows.find(
-      async (row) =>
-        await verifyPassword(String(body.token), String(row.token_hash)),
-    );
-    let found: Record<string, unknown> | null = null;
-    for (const row of rows)
-      if (await verifyPassword(String(body.token), String(row.token_hash)))
-        found = row;
+    if (await isAttemptRejected(dependencies, context.req.raw, null))
+      return rateLimitedResponse();
+    const found = await findUnusedPasswordReset(String(body.token));
     if (
       !found ||
       String(found.expires_at) <= nowIso(dependencies.clock) ||
@@ -558,24 +625,18 @@ export function registerRestRoutes(
       .run();
     if (updated.meta.changes !== 1)
       return error('invalidToken', 'トークンが無効です', 400);
-    await db
-      .prepare('UPDATE users SET password_hash=? WHERE id=?')
-      .bind(await hash(String(body.password)), found.user_id)
-      .run();
-    void reset;
+    await db.batch([
+      db
+        .prepare('UPDATE users SET password_hash=? WHERE id=?')
+        .bind(await hash(String(body.password)), found.user_id),
+      db.prepare('DELETE FROM sessions WHERE user_id=?').bind(found.user_id),
+    ]);
     return new Response(null, { status: 204 });
   });
   app.get('/api/invitations/:token', async (context) => {
-    const rows = await list(
-      db,
-      'SELECT i.*,r.name role_name,t.name tenant_name FROM invitations i JOIN roles r ON r.id=i.role_id JOIN tenants t ON t.id=r.tenant_id WHERE i.status="pending"',
-    );
-    let invitation: Record<string, unknown> | null = null;
-    for (const row of rows)
-      if (
-        await verifyPassword(context.req.param('token'), String(row.token_hash))
-      )
-        invitation = row;
+    if (await isAttemptRejected(dependencies, context.req.raw, null))
+      return rateLimitedResponse();
+    const invitation = await findPendingInvitation(context.req.param('token'));
     return invitation
       ? String(invitation.expires_at) > nowIso(dependencies.clock)
         ? json({
@@ -588,16 +649,9 @@ export function registerRestRoutes(
   });
   app.post('/api/invitations/:token/acceptance', async (context) => {
     const body = await parseBody(context.req.raw);
-    const rows = await list(
-      db,
-      'SELECT * FROM invitations WHERE status="pending"',
-    );
-    let invitation: Record<string, unknown> | null = null;
-    for (const row of rows)
-      if (
-        await verifyPassword(context.req.param('token'), String(row.token_hash))
-      )
-        invitation = row;
+    if (await isAttemptRejected(dependencies, context.req.raw, null))
+      return rateLimitedResponse();
+    const invitation = await findPendingInvitation(context.req.param('token'));
     if (
       !invitation ||
       String(invitation.expires_at) <= nowIso(dependencies.clock) ||
@@ -812,11 +866,24 @@ export function registerRestRoutes(
       'seriesArticleView',
     );
     if ('response' in guard) return guard.response;
-    const rows = await list(
+    const allRows = await list(
       db,
       'SELECT d.id AS delivery_id,d.article_id,r.title AS article_title,d.channel_id AS delivery_channel_id,c.name AS channel_name,d.scheduled_at,d.status FROM deliveries d JOIN articles a ON a.id=d.article_id JOIN revisions r ON r.article_id=a.id AND r.number=(SELECT MAX(number) FROM revisions WHERE article_id=a.id) JOIN series s ON s.id=a.series_id JOIN delivery_channels c ON c.id=d.channel_id WHERE s.tenant_id=? ORDER BY d.scheduled_at',
       guard.tenant.id,
     );
+    const rows = (
+      await Promise.all(
+        allRows.map(async (row) =>
+          (await canSeeChannel(
+            String(guard.user.id),
+            String(guard.tenant.id),
+            String(row.delivery_channel_id),
+          ))
+            ? row
+            : null,
+        ),
+      )
+    ).filter((row): row is Record<string, unknown> => row !== null);
     return json({
       items: rows.map((row) => ({
         deliveryId: row.delivery_id,
@@ -1646,7 +1713,7 @@ export function registerRestRoutes(
       .prepare('INSERT INTO invitations VALUES (?,?,?,?,?,?,?)')
       .bind(
         id,
-        await hash(token),
+        await sha256TokenHash(token),
         body.email,
         body.roleId,
         JSON.stringify(body.deliveryChannelIds),
@@ -2390,6 +2457,12 @@ export function registerRestRoutes(
       context.req.param('id'),
     );
     if (existing) {
+      if (existing.status === 'onHold' && latestRevision?.approved_by == null)
+        return error(
+          'conflict',
+          '最新の版を承認してから予約し直してください',
+          409,
+        );
       if (existing.status === 'onHold' && latestRevision?.approved_by != null) {
         await db
           .prepare(

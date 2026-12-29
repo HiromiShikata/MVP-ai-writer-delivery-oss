@@ -1,7 +1,8 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import { waitRendered } from '../../testing/waitRendered';
+import { warmUpScreen } from '../../testing/warmUpScreen';
 
 const session = {
   user: {
@@ -52,6 +53,20 @@ afterEach(() => {
 });
 
 describe('user invitation screen', () => {
+  beforeAll(async () => {
+    installFetch([
+      { id: 'owner', name: 'Owner', fixed: true },
+      { id: 'editor', name: '編集者', fixed: false },
+      { id: 'reviewer', name: 'レビュアー', fixed: false },
+    ]);
+    await warmUpScreen(
+      '/example-corp/users/new',
+      () =>
+        screen.queryByRole('option', { name: '編集者' }) !== null &&
+        screen.queryByRole('combobox', { name: 'ロール' }) !== null,
+    );
+  });
+
   it.each([
     [
       'Owner followed by non-fixed roles',
