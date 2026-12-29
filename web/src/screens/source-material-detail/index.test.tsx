@@ -1,7 +1,8 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { App } from '../../App';
+import { warmUpScreen } from '../../testing/warmUpScreen';
 
 const session = {
   user: {
@@ -53,6 +54,11 @@ afterEach(() => {
 });
 
 describe('source material detail screen', () => {
+  beforeAll(async () => {
+    installFetch(new Response(null, { status: 204 }));
+    await warmUpScreen('/example-corp/source-materials/material-1');
+  });
+
   it('deletes the source material and navigates to the tenant material list', async () => {
     const fetchMock = installFetch(new Response(null, { status: 204 }));
     window.history.pushState({}, '', '/example-corp/source-materials/material-1');

@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { warmUpScreen } from './testing/warmUpScreen';
 
 const session = (permissions: string[], slug = 'example-corp') => ({
   user: {
@@ -46,37 +47,47 @@ const responses: Record<string, unknown> = {
   },
 };
 
+const installFetch = () => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(input.toString(), 'https://writer.example.test')
+      .pathname;
+    const response =
+      path === '/api/session'
+        ? session(['seriesArticleView'], 'other-tenant')
+        : {
+            items: [
+              {
+                id: 'article-1',
+                title: '記事',
+                seriesTitle: '連載',
+                sequence: 1,
+                status: 'writing',
+              },
+            ],
+            total: 1,
+          };
+    return new Response(JSON.stringify(response), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+};
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
 describe('Japanese application screens', () => {
+  beforeAll(async () => {
+    installFetch();
+    await warmUpScreen('/other-tenant/articles');
+  });
+
   it('routes a non-default tenant article list request to that tenant', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const path = new URL(input.toString(), 'https://writer.example.test')
-        .pathname;
-      const response =
-        path === '/api/session'
-          ? session(['seriesArticleView'], 'other-tenant')
-          : {
-              items: [
-                {
-                  id: 'article-1',
-                  title: '記事',
-                  seriesTitle: '連載',
-                  sequence: 1,
-                  status: 'writing',
-                },
-              ],
-              total: 1,
-            };
-      return new Response(JSON.stringify(response), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    });
-    vi.stubGlobal('fetch', fetchMock);
+    const fetchMock = installFetch();
     window.history.pushState({}, '', '/other-tenant/articles');
 
     render(<App />);
