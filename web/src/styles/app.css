@@ -160,6 +160,11 @@ button {
 .account-menu summary {
   cursor: pointer;
 }
+.web-operation-menus .account-menu summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .account-menu details div {
   position: absolute;
   z-index: 5;
@@ -236,6 +241,15 @@ button {
   flex-wrap: wrap;
   gap: 10px;
 }
+.web-operation-menus .page-actions {
+  align-items: center;
+}
+.card-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
 .responsive-table {
   overflow-x: auto;
 }
@@ -304,6 +318,23 @@ button {
   padding: 24px;
   border-radius: 8px;
   background: #fff;
+}
+.web-operation-menus .dialog,
+.csv-bulk-import .dialog {
+  max-height: 85vh;
+  overflow-y: auto;
+}
+.csv-bulk-import .dialog-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.csv-bulk-import .dialog-content table {
+  width: 100%;
+}
+.csv-bulk-import .dialog-content td {
+  overflow-wrap: anywhere;
 }
 .dialog-actions {
   display: flex;
@@ -439,6 +470,17 @@ button {
   .account-menu summary {
     max-width: none;
     white-space: nowrap;
+  }
+  .web-operation-menus .account-menu {
+    min-width: 0;
+  }
+  .web-operation-menus .account-menu summary {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .web-operation-menus .account-menu details {
+    min-width: 0;
   }
   .app-layout {
     display: block;

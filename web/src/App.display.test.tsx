@@ -1,10 +1,4 @@
-import {
-  cleanup,
-  configure,
-  render,
-  within,
-  waitFor,
-} from '@testing-library/react';
+import { cleanup, configure, render, within } from '@testing-library/react';
 import { JSDOM } from 'jsdom';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runScheduledTasks } from '../../src/runScheduledTasks';
@@ -14,6 +8,7 @@ import {
   signIn,
 } from '../../src/testing/app';
 import { App } from './App';
+import { waitRendered } from './testing/waitRendered';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', {
   url: 'https://writer.example.test/login',
@@ -230,7 +225,7 @@ async function renderScreen(
   installRealFetch(context.app, context.cookie);
   window.history.pushState({}, '', path);
   render(<App />);
-  await waitFor(() =>
+  await waitRendered(() =>
     expect(document.body.textContent).not.toContain('読み込み中'),
   );
   return within(document.body);
@@ -326,7 +321,7 @@ describe(
       const approveButton = screen.getByRole('button', { name: '承認' });
       expect(approveButton).toBeInTheDocument();
       approveButton.click();
-      await waitFor(async () => {
+      await waitRendered(async () => {
         const response = await context.app.request(
           `/api/tenants/${tenantSlug}/articles/${context.articleId}`,
           { headers: { Cookie: context.cookie } },

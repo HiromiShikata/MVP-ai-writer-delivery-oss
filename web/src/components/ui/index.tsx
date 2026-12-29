@@ -4,7 +4,7 @@ import type {
   ReactNode,
   TextareaHTMLAttributes,
 } from 'react';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
 export function Button({
   variant = 'outline',
@@ -143,19 +143,38 @@ export function Dialog({
   title,
   children,
   onClose,
+  webOperationMenusEnabled = false,
+  actions,
 }: {
   open: boolean;
   title: string;
   children: ReactNode;
   onClose: () => void;
+  webOperationMenusEnabled?: boolean;
+  actions?: ReactNode;
 }): JSX.Element | null {
   if (!open) return null;
+  const closeButton = (
+    <Button
+      onClick={onClose}
+      style={webOperationMenusEnabled ? { whiteSpace: 'nowrap' } : undefined}
+    >
+      閉じる
+    </Button>
+  );
   return (
     <div className="dialog-backdrop">
       <div className="dialog">
         <h2>{title}</h2>
         {children}
-        <Button onClick={onClose}>閉じる</Button>
+        {webOperationMenusEnabled ? (
+          <div className="dialog-actions" style={{ marginTop: '16px' }}>
+            {closeButton}
+            {actions}
+          </div>
+        ) : (
+          closeButton
+        )}
       </div>
     </div>
   );
@@ -163,15 +182,86 @@ export function Dialog({
 export function DropdownMenu({
   label,
   children,
+  webOperationMenusEnabled = false,
 }: {
   label: string;
   children: ReactNode;
+  webOperationMenusEnabled?: boolean;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<{
+    top: number;
+    left: number;
+    right: number;
+    alignRight: boolean;
+  } | null>(null);
+  const [placement, setPlacement] = useState<{ top: number; left: number }>({
+    top: 0,
+    left: 0,
+  });
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const toggle = () => {
+    if (!open && webOperationMenusEnabled && wrapperRef.current) {
+      const rect = wrapperRef.current.getBoundingClientRect();
+      setAnchor({
+        top: rect.bottom + 4,
+        left: rect.left,
+        right: rect.right,
+        alignRight: rect.left + rect.width / 2 > window.innerWidth / 2,
+      });
+    }
+    setOpen(!open);
+  };
+  useLayoutEffect(() => {
+    if (!open || !webOperationMenusEnabled || !anchor || !contentRef.current) {
+      return;
+    }
+    const width = contentRef.current.getBoundingClientRect().width;
+    const aligned = anchor.alignRight ? anchor.right - width : anchor.left;
+    const left = Math.max(8, Math.min(aligned, window.innerWidth - width - 8));
+    setPlacement({ top: anchor.top, left });
+  }, [open, anchor, webOperationMenusEnabled]);
+  useEffect(() => {
+    if (!open || !webOperationMenusEnabled) return;
+    const close = () => setOpen(false);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open, webOperationMenusEnabled]);
   return (
-    <div className="dropdown">
-      <Button onClick={() => setOpen(!open)}>{label}</Button>
-      {open && <div className="dropdown-content">{children}</div>}
+    <div
+      className="dropdown"
+      ref={wrapperRef}
+      style={
+        webOperationMenusEnabled
+          ? { position: 'relative', display: 'inline-block' }
+          : undefined
+      }
+    >
+      <Button onClick={toggle}>{label}</Button>
+      {open && (
+        <div
+          className="dropdown-content"
+          ref={contentRef}
+          style={
+            webOperationMenusEnabled
+              ? {
+                  position: 'fixed',
+                  top: placement.top,
+                  left: placement.left,
+                  maxWidth: 'calc(100vw - 16px)',
+                  whiteSpace: 'nowrap',
+                }
+              : undefined
+          }
+        >
+          {children}
+        </div>
+      )}
     </div>
   );
 }

@@ -13,4 +13,5 @@ export type AppDependencies = {
   secrets: Record<string, string>;
   articleDeliveryEnabled: boolean;
   selfSignupEnabled: boolean;
+  webOperationMenusEnabled: boolean;
 };

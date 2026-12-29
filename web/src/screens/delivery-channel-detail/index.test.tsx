@@ -182,7 +182,7 @@ describe('delivery channel detail screen', () => {
       );
 
     expect(
-      await vi.waitFor(
+      await waitRendered(
         () => alertMock.mock.calls.length > 0 && alertMock.mock.calls[0],
       ),
     ).toEqual(['連携設定を保存してからAPIトークンを発行してください']);

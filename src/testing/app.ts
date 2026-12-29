@@ -144,6 +144,7 @@ export async function createTestingApp(
     httpResponses?: Response[];
     articleDeliveryEnabled?: boolean;
     selfSignupEnabled?: boolean;
+    webOperationMenusEnabled?: boolean;
     databaseSnapshot?: DatabaseSnapshot;
   } = {},
 ): Promise<{
@@ -210,6 +211,7 @@ export async function createTestingApp(
     },
     articleDeliveryEnabled: options.articleDeliveryEnabled ?? true,
     selfSignupEnabled: options.selfSignupEnabled ?? false,
+    webOperationMenusEnabled: options.webOperationMenusEnabled ?? true,
   } as AppDependencies;
   return {
     app: createApp(dependencies),

@@ -251,7 +251,12 @@ async function processStyleGuide(
 ): Promise<boolean> {
   const guide = await row(
     dependencies.database,
-    'SELECT * FROM style_guides WHERE status="draft" ORDER BY version, id LIMIT 1',
+    dependencies.webOperationMenusEnabled
+      ? "SELECT sg.* FROM style_guides sg LEFT JOIN llm_jobs j ON j.job_key='styleGuide:' || sg.id WHERE sg.status='draft' AND sg.items='[]' AND (j.id IS NULL OR (j.status='pending' AND j.attempts<3) OR (j.status='failed' AND j.attempts<3 AND j.lease_until IS NULL) OR (j.status='running' AND j.attempts<3 AND j.lease_until<=?)) ORDER BY sg.version DESC, sg.id DESC LIMIT 1"
+      : 'SELECT * FROM style_guides WHERE status="draft" ORDER BY version, id LIMIT 1',
+    ...(dependencies.webOperationMenusEnabled
+      ? [dependencies.clock.now().toISOString()]
+      : []),
   );
   if (!guide) return false;
   const writer = await writerContext(dependencies, guide.writer_id);

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { runScheduledTasks } from './runScheduledTasks';
 import { createTestingApp, initialAccounts, signIn } from './testing/app';
-import { createPreparation, registerPreparationHooks } from './testing/preparation';
+import {
+  createPreparation,
+  registerPreparationHooks,
+} from './testing/preparation';
 
 const requestJson = (
   app: ReturnType<typeof import('./createApp').createApp>,
@@ -27,6 +30,34 @@ const need = <T>(value: T | undefined): T => {
 };
 
 describe('article delivery feature flag', () => {
+  it.each([
+    ['true', true],
+    [undefined, false],
+    ['false', false],
+    ['TRUE', false],
+    ['1', false],
+  ] as const)(
+    'exposes the web operation menu flag for env %s',
+    async (envValue, expected) => {
+      const context = await createTestingApp({
+        webOperationMenusEnabled: envValue === 'true',
+      });
+      const cookie = await signIn(
+        context.app,
+        initialAccounts.owner.email,
+        initialAccounts.owner.password,
+      );
+      const response = await context.app.request('/api/session', {
+        headers: { Cookie: cookie },
+      });
+      expect(
+        ((await response.json()) as { featureFlags: unknown }).featureFlags,
+      ).toEqual({
+        webOperationMenusEnabled: expected,
+      });
+    },
+  );
+
   describe('when enabled', () => {
     const flow: {
       context?: Awaited<ReturnType<typeof createTestingApp>>;
