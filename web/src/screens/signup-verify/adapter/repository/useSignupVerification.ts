@@ -5,6 +5,12 @@ import type { SignupVerificationState } from '../../domain/signupVerificationSta
 const verificationFailureState = (reason: unknown): SignupVerificationState => {
   if (reason instanceof ApiError && reason.code === 'email_already_registered')
     return { kind: 'email_already_registered' };
+  if (
+    reason instanceof ApiError &&
+    reason.status === 409 &&
+    reason.code === 'legal_document_version_changed'
+  )
+    return { kind: 'legal_document_version_changed' };
   if (reason instanceof ApiError && reason.status === 400)
     return { kind: 'invalid_token' };
   return { kind: 'failed' };

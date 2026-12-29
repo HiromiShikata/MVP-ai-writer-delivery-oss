@@ -23,4 +23,8 @@ export const EmailAlreadyRegistered: Story = {
   args: { state: { kind: 'email_already_registered' } },
 };
 
+export const LegalDocumentVersionChanged: Story = {
+  args: { state: { kind: 'legal_document_version_changed' } },
+};
+
 export const Failed: Story = { args: { state: { kind: 'failed' } } };

@@ -27,6 +27,16 @@ export function SignupVerificationView({
             このメールアドレスは既に登録されています
           </p>
         )}
+        {state.kind === 'legal_document_version_changed' && (
+          <>
+            <p className="field-error">
+              利用規約などが更新されたため、この確認リンクは使えません。もう一度申し込んでください
+            </p>
+            <a className="auth-link" href="/signup">
+              申込み画面へ
+            </a>
+          </>
+        )}
         {state.kind === 'failed' && (
           <p className="field-error">
             確認できませんでした。時間をおいて再度お試しください
