@@ -270,7 +270,11 @@ describe('requestSignup limits per email address', () => {
         ...Array.from({ length: signupRequestDailyLimitPerEmail }, () => ({
           kind: 'accepted',
         })),
-        { kind: 'rate_limited', reason: 'daily_limit' },
+        {
+          kind: 'rate_limited',
+          reason: 'daily_limit',
+          dailyLimitRetryAt: '2026-12-25T00:00:00.000Z',
+        },
       ],
       expectedMailCount: signupRequestDailyLimitPerEmail,
     },
