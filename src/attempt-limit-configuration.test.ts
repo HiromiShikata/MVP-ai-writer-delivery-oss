@@ -9,8 +9,8 @@ const executionContext = {
   passThroughOnException: () => undefined,
 } as unknown as ExecutionContext;
 
-const loginRequest = () =>
-  new Request('https://writer.example.test/api/session', {
+const loginRequest = (origin = 'https://writer.example.test') =>
+  new Request(`${origin}/api/session`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -43,7 +43,7 @@ describe('attempt limit configuration of the deployed Worker', () => {
     const context = await createTestingApp();
 
     const response = await worker.fetch(
-      loginRequest(),
+      loginRequest('http://localhost:8787'),
       {
         DB: context.dependencies.database,
         ARTICLE_DELIVERY_ENABLED: 'true',

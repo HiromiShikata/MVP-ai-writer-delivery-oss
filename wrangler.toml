@@ -10,7 +10,7 @@ binding = "DB"
 database_name = "mvp-ai-writer-delivery"
 database_id = "e3f4323e-bfcd-48f6-a297-1a3f3b2ac380"
 # Attempt limits for password and token entry points, counted per Cloudflare
-# location. Without these bindings the app runs with no attempt limit.
+# location. Without these bindings the attempt-limited entry points answer 503.
 [[ratelimits]]
 name = "ATTEMPT_PAIR_RATE_LIMITER"
 namespace_id = "9400101"

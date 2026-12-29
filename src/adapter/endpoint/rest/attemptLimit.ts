@@ -55,3 +55,12 @@ export const rateLimitedResponse = () =>
       headers: { 'Content-Type': 'application/json', 'Retry-After': '60' },
     },
   );
+
+const localDevelopmentHostnames = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export const attemptLimitsDisabledFor = (
+  disabledSetting: string | undefined,
+  request: Request,
+): boolean =>
+  disabledSetting === 'true' &&
+  localDevelopmentHostnames.has(new URL(request.url).hostname);
