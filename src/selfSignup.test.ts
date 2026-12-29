@@ -747,6 +747,34 @@ describe('mail failure during signup request', () => {
       await countRows(context.dependencies.database, 'operator_error_reports'),
     ).toBe(reportsBefore + 1);
   });
+
+  it('does not consume the limit when the first mail send fails', async () => {
+    const context = await createTestingApp({ selfSignupEnabled: true });
+    await seedDocuments(context.dependencies.database, publishedDocuments);
+    const sendMail = context.mailSender.send.bind(context.mailSender);
+    let sendCount = 0;
+    vi.spyOn(context.mailSender, 'send').mockImplementation(async (mail) => {
+      sendCount += 1;
+      if (sendCount === 1) throw new Error('mail transport unavailable');
+      await sendMail(mail);
+    });
+
+    const firstResponse = await postJson(
+      context.app,
+      signupRequestPath,
+      validRequestBody(),
+    );
+    const retryResponse = await postJson(
+      context.app,
+      signupRequestPath,
+      validRequestBody(),
+    );
+
+    expect(firstResponse.status).toBe(500);
+    expect(retryResponse.status).toBe(202);
+    expect(await retryResponse.json()).toEqual({ accepted: true });
+    expect(context.mailSender.sent).toHaveLength(1);
+  });
 });
 
 const signupRequestPath = '/api/signup-requests';
@@ -883,6 +911,23 @@ describe('signup request throttle per client IP', () => {
     expect(await storedSignupRows(context, before)).toHaveLength(10);
     expect(context.mailSender.sent).toHaveLength(10);
   }, 180000);
+});
+
+describe('signup request atomicity', () => {
+  it('accepts exactly one of two overlapping requests for the same email', async () => {
+    const context = await createTestingApp({ selfSignupEnabled: true });
+    await seedDocuments(context.dependencies.database, publishedDocuments);
+
+    const responses = await Promise.all([
+      postJson(context.app, signupRequestPath, validRequestBody()),
+      postJson(context.app, signupRequestPath, validRequestBody()),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([
+      202, 429,
+    ]);
+    expect(context.mailSender.sent).toHaveLength(1);
+  });
 });
 
 describe('verification among many pending requests', () => {
