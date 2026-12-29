@@ -37,6 +37,10 @@ export type SignupRequestRepository = {
     windows: SignupRequestAdmissionWindows,
   ) => Promise<SignupRequestAdmissionResult>;
   removeSignupRequest: (tokenHash: string) => Promise<void>;
+  deleteExpiredSignupRequests(
+    requestedBefore: string,
+    expiresBefore: string,
+  ): Promise<void>;
   findPendingSignupRequestByTokenHash(
     tokenHash: string,
   ): Promise<SignupRequest | null>;

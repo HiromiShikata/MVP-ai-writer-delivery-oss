@@ -137,6 +137,18 @@ export class D1SignupRequestRepository implements SignupRequestRepository {
       .run();
   }
 
+  public async deleteExpiredSignupRequests(
+    requestedBefore: string,
+    expiresBefore: string,
+  ): Promise<void> {
+    await this.database
+      .prepare(
+        'DELETE FROM signup_requests WHERE requested_at<? AND expires_at<?',
+      )
+      .bind(requestedBefore, expiresBefore)
+      .run();
+  }
+
   public async findPendingSignupRequestByTokenHash(
     tokenHash: string,
   ): Promise<SignupRequest | null> {

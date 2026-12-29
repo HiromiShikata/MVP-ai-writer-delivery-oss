@@ -2,6 +2,7 @@ import type { AppDependencies } from './appDependencies';
 import { notifyOperatorError } from './domain/usecase/notifyOperatorError';
 import { deliveryLateCutoff } from './domain/entity/Delivery';
 import { recordOperatorErrorReport } from './recordOperatorErrorReport';
+import { D1SignupRequestRepository } from './adapter/repository/D1SignupRequestRepository';
 import {
   composeArticleUserPrompt,
   composeReviewUserPrompt,
@@ -883,6 +884,16 @@ async function processDeliveries(dependencies: AppDependencies): Promise<void> {
 export async function runScheduledTasks(
   dependencies: AppDependencies,
 ): Promise<void> {
+  if (dependencies.selfSignupEnabled) {
+    const signupRequestRepository =
+      dependencies.signupRequestRepository ??
+      new D1SignupRequestRepository(dependencies.database);
+    const now = dependencies.clock.now();
+    await signupRequestRepository.deleteExpiredSignupRequests(
+      new Date(now.getTime() - 48 * 60 * 60 * 1000).toISOString(),
+      now.toISOString(),
+    );
+  }
   if (!dependencies.articleDeliveryEnabled) return;
   const deadline = Date.now() + 10 * 60_000;
   await ensureArticles(dependencies);

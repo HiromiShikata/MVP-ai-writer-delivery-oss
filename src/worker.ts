@@ -4,6 +4,7 @@ import { runScheduledTasksAndNotifyErrors } from './runScheduledTasks';
 import { OpenAiLanguageModel } from './adapter/llm/OpenAiLanguageModel';
 import { AwsSesMailSender } from './adapter/mail/AwsSesMailSender';
 import { attemptLimitsDisabledFor } from './adapter/endpoint/rest/attemptLimit';
+import { D1SignupRequestRepository } from './adapter/repository/D1SignupRequestRepository';
 const worker = {
   deliverySecrets: (env: Record<string, unknown>) =>
     Object.fromEntries(
@@ -68,6 +69,9 @@ const worker = {
         secrets: worker.deliverySecrets(env),
         articleDeliveryEnabled: env.ARTICLE_DELIVERY_ENABLED === 'true',
         selfSignupEnabled: env.SELF_SIGNUP_ENABLED === 'true',
+        signupRequestRepository: new D1SignupRequestRepository(
+          env.DB as D1Database,
+        ),
         operatorNotificationEmail: String(
           env.OPERATOR_NOTIFICATION_EMAIL ?? '',
         ),
