@@ -5,9 +5,6 @@ const toHex = (bytes: ArrayBuffer) =>
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('');
 
-// Reset and invitation tokens are random UUIDs, so a fast digest is enough
-// to look them up by a single indexed value. Rows written before this format
-// carry no prefix and are verified by scanning, see the callers.
 export const sha256TokenHash = async (token: string): Promise<string> =>
   `${sha256Prefix}${toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))}`;
 

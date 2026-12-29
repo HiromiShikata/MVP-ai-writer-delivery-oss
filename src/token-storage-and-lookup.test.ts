@@ -6,8 +6,6 @@ const invitationTokenPattern = /\/invitations\/([^\s]+)/;
 const jsonHeaders = { 'Content-Type': 'application/json' };
 const newFormatPrefix = 'sha256:';
 
-// The stored form used before this change: a PBKDF2 salt and digest, as
-// written by the earlier code. Old rows must still verify until they expire.
 const legacyHash = async (value: string) => {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey(
