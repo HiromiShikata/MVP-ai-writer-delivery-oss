@@ -22,6 +22,7 @@ const worker = {
         pair: env.ATTEMPT_PAIR_RATE_LIMITER as AttemptLimiter | undefined,
         ip: env.ATTEMPT_IP_RATE_LIMITER as AttemptLimiter | undefined,
       },
+      attemptLimitRequired: env.ATTEMPT_LIMIT_REQUIRED === 'true',
       languageModel: new OpenAiLanguageModel(String(env.OPENAI_API_KEY)),
       mailSender: new AwsSesMailSender(
         String(env.SES_REGION),

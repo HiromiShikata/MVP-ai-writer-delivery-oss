@@ -414,13 +414,7 @@ export function registerRestRoutes(
     await next();
   });
   app.use('/api/delivery-integration/*', async (context, next) => {
-    if (
-      await isAttemptRejected(
-        dependencies.attemptLimiters,
-        context.req.raw,
-        null,
-      )
-    )
+    if (await isAttemptRejected(dependencies, context.req.raw, null))
       return rateLimitedResponse();
     await next();
   });
@@ -433,11 +427,7 @@ export function registerRestRoutes(
         400,
       );
     if (
-      await isAttemptRejected(
-        dependencies.attemptLimiters,
-        context.req.raw,
-        String(body.email),
-      )
+      await isAttemptRejected(dependencies, context.req.raw, String(body.email))
     )
       return rateLimitedResponse();
     const user = await one(db, 'SELECT * FROM users WHERE email=?', body.email);
@@ -544,11 +534,7 @@ export function registerRestRoutes(
         400,
       );
     if (
-      await isAttemptRejected(
-        dependencies.attemptLimiters,
-        context.req.raw,
-        String(body.email),
-      )
+      await isAttemptRejected(dependencies, context.req.raw, String(body.email))
     )
       return rateLimitedResponse();
     const user = await one(db, 'SELECT * FROM users WHERE email=?', body.email);
@@ -572,13 +558,7 @@ export function registerRestRoutes(
   });
   app.post('/api/password-resets', async (context) => {
     const body = await parseBody(context.req.raw);
-    if (
-      await isAttemptRejected(
-        dependencies.attemptLimiters,
-        context.req.raw,
-        null,
-      )
-    )
+    if (await isAttemptRejected(dependencies, context.req.raw, null))
       return rateLimitedResponse();
     const found = await findUnusedPasswordReset(String(body.token));
     if (
@@ -604,13 +584,7 @@ export function registerRestRoutes(
     return new Response(null, { status: 204 });
   });
   app.get('/api/invitations/:token', async (context) => {
-    if (
-      await isAttemptRejected(
-        dependencies.attemptLimiters,
-        context.req.raw,
-        null,
-      )
-    )
+    if (await isAttemptRejected(dependencies, context.req.raw, null))
       return rateLimitedResponse();
     const invitation = await findPendingInvitation(context.req.param('token'));
     return invitation
@@ -625,13 +599,7 @@ export function registerRestRoutes(
   });
   app.post('/api/invitations/:token/acceptance', async (context) => {
     const body = await parseBody(context.req.raw);
-    if (
-      await isAttemptRejected(
-        dependencies.attemptLimiters,
-        context.req.raw,
-        null,
-      )
-    )
+    if (await isAttemptRejected(dependencies, context.req.raw, null))
       return rateLimitedResponse();
     const invitation = await findPendingInvitation(context.req.param('token'));
     if (

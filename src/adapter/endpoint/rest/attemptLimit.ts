@@ -1,21 +1,29 @@
-import type { AttemptLimiters } from '../../../appDependencies';
+import type { AppDependencies } from '../../../appDependencies';
 
 const unknownClientIp = 'unknown';
 
 export const isAttemptRejected = async (
-  limiters: AttemptLimiters | undefined,
+  dependencies: Pick<
+    AppDependencies,
+    'attemptLimiters' | 'attemptLimitRequired'
+  >,
   request: Request,
   email: string | null,
 ): Promise<boolean> => {
+  const limiters = dependencies.attemptLimiters;
+  const required = dependencies.attemptLimitRequired === true;
+  const pairLimiter = email === null ? undefined : limiters?.pair;
+  if (required && (!limiters?.ip || (email !== null && !pairLimiter)))
+    throw new Error(
+      'Attempt limit binding is not configured in this environment',
+    );
   if (!limiters) return false;
   const clientIp = request.headers.get('cf-connecting-ip') ?? unknownClientIp;
   const outcomes = await Promise.all([
     limiters.ip?.limit({ key: `ip:${clientIp}` }),
-    email === null || !limiters.pair
-      ? undefined
-      : limiters.pair.limit({
-          key: `pair:${clientIp}:${email.trim().toLowerCase()}`,
-        }),
+    pairLimiter?.limit({
+      key: `pair:${clientIp}:${(email ?? '').trim().toLowerCase()}`,
+    }),
   ]);
   return outcomes.some((outcome) => outcome?.success === false);
 };

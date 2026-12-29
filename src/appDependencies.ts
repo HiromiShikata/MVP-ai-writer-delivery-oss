@@ -14,6 +14,7 @@ export type AttemptLimiters = {
 
 export type AppDependencies = {
   attemptLimiters?: AttemptLimiters;
+  attemptLimitRequired?: boolean;
   database: D1Database;
   languageModel: LanguageModel;
   mailSender: MailSender;
