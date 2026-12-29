@@ -27,7 +27,11 @@ export type RequestSignupResult =
   | { kind: 'accepted' }
   | { kind: 'invalid_request' }
   | { kind: 'legal_document_version_changed' }
-  | { kind: 'rate_limited'; reason: RequestSignupRateLimitReason };
+  | {
+      kind: 'rate_limited';
+      reason: RequestSignupRateLimitReason;
+      dailyLimitRetryAt?: string;
+    };
 
 export const signupLinkValidityMilliseconds = 24 * 60 * 60 * 1000;
 export const signupPasswordMinimumLength = 12;
@@ -147,6 +151,38 @@ const saveSignupRequestWithAdmission = async (
   return null;
 };
 
+const rateLimitedResult = async (
+  repository: SignupRequestRepository,
+  reason: RequestSignupRateLimitReason,
+  email: string,
+  now: Date,
+): Promise<RequestSignupResult> => {
+  if (
+    reason !== 'daily_limit' ||
+    !repository.findEarliestSignupRequestRequestedAfter
+  )
+    return { kind: 'rate_limited', reason };
+  const earliestRequestedAt =
+    await repository.findEarliestSignupRequestRequestedAfter(
+      email,
+      new Date(
+        now.getTime() - signupRequestDailyLimitWindowMilliseconds,
+      ).toISOString(),
+    );
+  if (earliestRequestedAt === null)
+    throw new Error(
+      'Daily signup limit was rejected without an earliest request',
+    );
+  return {
+    kind: 'rate_limited',
+    reason,
+    dailyLimitRetryAt: new Date(
+      new Date(earliestRequestedAt).getTime() +
+        signupRequestDailyLimitWindowMilliseconds,
+    ).toISOString(),
+  };
+};
+
 const removeSignupRequestAfterMailFailure = async (
   repository: SignupRequestRepository,
   tokenHash: string,
@@ -261,7 +297,12 @@ export const requestSignup = async (
       now,
     );
     if (limitReason !== null)
-      return { kind: 'rate_limited', reason: limitReason };
+      return rateLimitedResult(
+        deps.signupRequestRepository,
+        limitReason,
+        input.email,
+        now,
+      );
     await sendSignupMail(
       deps.signupRequestRepository,
       deps.mailSender,
@@ -298,7 +339,12 @@ export const requestSignup = async (
     now,
   );
   if (limitReason !== null)
-    return { kind: 'rate_limited', reason: limitReason };
+    return rateLimitedResult(
+      deps.signupRequestRepository,
+      limitReason,
+      input.email,
+      now,
+    );
   await sendSignupMail(deps.signupRequestRepository, deps.mailSender, request, {
     to: input.email,
     subject: 'メールアドレスの確認',

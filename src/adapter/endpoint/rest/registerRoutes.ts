@@ -70,6 +70,18 @@ const parseBody = async (
 const isCredentialInput = (value: unknown): value is string | number =>
   typeof value === 'string' || typeof value === 'number';
 const nowIso = (clock: Clock) => clock.now().toISOString();
+const dailyLimitMessage = (retryAt: string | undefined, now: Date) => {
+  if (retryAt === undefined)
+    return '同じメールアドレスへの申込みは24時間に5回までです。しばらく空けてから再度お試しください';
+  const remainingMilliseconds = Math.max(
+    0,
+    Date.parse(retryAt) - now.getTime(),
+  );
+  const remainingMinutes = Math.floor(remainingMilliseconds / 60_000);
+  const hours = Math.floor(remainingMinutes / 60);
+  const minutes = remainingMinutes % 60;
+  return `同じメールアドレスへの申込みは24時間に5回までです。${hours}時間${minutes}分後に再度お試しください`;
+};
 const list = async (database: D1Database, sql: string, ...args: unknown[]) =>
   (
     await database
@@ -298,7 +310,10 @@ export function registerRestRoutes(
         result.reason === 'repeat_interval'
           ? '同じメールアドレスへの申込みは10分ほど空けてから再度お試しください'
           : result.reason === 'daily_limit'
-            ? '同じメールアドレスへの申込みは24時間に5回までです。しばらく空けてから再度お試しください'
+            ? dailyLimitMessage(
+                result.dailyLimitRetryAt,
+                dependencies.clock.now(),
+              )
             : '短時間に申込みが多すぎます。1時間ほど空けて再度お試しください',
         429,
       );

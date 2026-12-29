@@ -44,6 +44,10 @@ export type SignupRequestRepository = {
     email: string,
     requestedAfter: string,
   ): Promise<number>;
+  findEarliestSignupRequestRequestedAfter?: (
+    email: string,
+    requestedAfter: string,
+  ) => Promise<string | null>;
   countSignupRequestsByClientIpRequestedAfter(
     clientIp: string,
     requestedAfter: string,

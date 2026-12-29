@@ -162,6 +162,19 @@ export class D1SignupRequestRepository implements SignupRequestRepository {
     return row?.count ?? 0;
   }
 
+  public async findEarliestSignupRequestRequestedAfter(
+    email: string,
+    requestedAfter: string,
+  ): Promise<string | null> {
+    const row = await this.database
+      .prepare(
+        'SELECT requested_at FROM signup_requests WHERE email=? AND requested_at>? ORDER BY requested_at ASC LIMIT 1',
+      )
+      .bind(email, requestedAfter)
+      .first<{ requested_at: string }>();
+    return row?.requested_at ?? null;
+  }
+
   public async countSignupRequestsByClientIpRequestedAfter(
     clientIp: string,
     requestedAfter: string,
