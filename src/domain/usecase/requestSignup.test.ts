@@ -16,6 +16,7 @@ const startIso = '2026-12-24T00:00:00.000Z';
 const minuteMilliseconds = 60 * 1000;
 
 type StoredRow = {
+  tokenHash: string;
   email: string;
   clientIp: string;
   requestedAt: string;
@@ -23,6 +24,7 @@ type StoredRow = {
 };
 
 const createFakes = (options: { useAdmission?: boolean } = {}) => {
+  void options;
   let nowMilliseconds = Date.parse(startIso);
   let tokenCount = 0;
   const rows: StoredRow[] = [];
@@ -40,11 +42,16 @@ const createFakes = (options: { useAdmission?: boolean } = {}) => {
   const signupRequestRepository: SignupRequestRepository = {
     saveSignupRequest: async (request: SignupRequest) => {
       rows.push({
+        tokenHash: request.tokenHash,
         email: request.email,
         clientIp: request.clientIp,
         requestedAt: request.requestedAt,
         status: request.status,
       });
+    },
+    removeSignupRequest: async (tokenHash) => {
+      const rowIndex = rows.findIndex((row) => row.tokenHash === tokenHash);
+      if (rowIndex !== -1) rows.splice(rowIndex, 1);
     },
     admitSignupRequest: async (request, windows) => {
       if (
@@ -83,24 +90,22 @@ const createFakes = (options: { useAdmission?: boolean } = {}) => {
       throw new Error('not used by the request use case');
     },
   };
-  if (options.useAdmission) {
-    signupRequestRepository.findEarliestSignupRequestRequestedAfter = async (
-      email,
-      requestedAfter,
-    ) => {
-      const earliest = rows
-        .filter(
-          (row) =>
-            row.email === email &&
-            Date.parse(row.requestedAt) > Date.parse(requestedAfter),
-        )
-        .sort(
-          (left, right) =>
-            Date.parse(left.requestedAt) - Date.parse(right.requestedAt),
-        )[0];
-      return earliest?.requestedAt ?? null;
-    };
-  }
+  signupRequestRepository.findEarliestSignupRequestRequestedAfter = async (
+    email,
+    requestedAfter,
+  ) => {
+    const earliest = rows
+      .filter(
+        (row) =>
+          row.email === email &&
+          Date.parse(row.requestedAt) > Date.parse(requestedAfter),
+      )
+      .sort(
+        (left, right) =>
+          Date.parse(left.requestedAt) - Date.parse(right.requestedAt),
+      )[0];
+    return earliest?.requestedAt ?? null;
+  };
   const legalDocumentRepository: LegalDocumentRepository = {
     listByKind: async (kind): Promise<LegalDocument[]> => [
       {

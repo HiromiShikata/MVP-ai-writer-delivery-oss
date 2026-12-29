@@ -36,7 +36,7 @@ export type SignupRequestRepository = {
     request: SignupRequest,
     windows: SignupRequestAdmissionWindows,
   ) => Promise<SignupRequestAdmissionResult>;
-  removeSignupRequest?: (tokenHash: string) => Promise<void>;
+  removeSignupRequest: (tokenHash: string) => Promise<void>;
   findPendingSignupRequestByTokenHash(
     tokenHash: string,
   ): Promise<SignupRequest | null>;
@@ -44,7 +44,7 @@ export type SignupRequestRepository = {
     email: string,
     requestedAfter: string,
   ): Promise<number>;
-  findEarliestSignupRequestRequestedAfter?: (
+  findEarliestSignupRequestRequestedAfter: (
     email: string,
     requestedAfter: string,
   ) => Promise<string | null>;

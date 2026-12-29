@@ -120,11 +120,7 @@ const rateLimitedResult = async (
   email: string,
   now: Date,
 ): Promise<RequestSignupResult> => {
-  if (
-    reason !== 'daily_limit' ||
-    !repository.findEarliestSignupRequestRequestedAfter
-  )
-    return { kind: 'rate_limited', reason };
+  if (reason !== 'daily_limit') return { kind: 'rate_limited', reason };
   const earliestRequestedAt =
     await repository.findEarliestSignupRequestRequestedAfter(
       email,
@@ -150,7 +146,6 @@ const removeSignupRequestAfterMailFailure = async (
   repository: SignupRequestRepository,
   tokenHash: string,
 ): Promise<void> => {
-  if (!repository.removeSignupRequest) return;
   try {
     await repository.removeSignupRequest(tokenHash);
   } catch (cleanupError) {
