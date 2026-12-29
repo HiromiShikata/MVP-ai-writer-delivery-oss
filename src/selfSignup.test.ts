@@ -879,6 +879,35 @@ describe('signup request throttle per email', () => {
     expect(await storedSignupRows(context, before)).toHaveLength(5);
     expect(context.mailSender.sent).toHaveLength(5);
   }, 180000);
+
+  it('includes an estimate for when the sixth request may be retried', async () => {
+    const context = await createTestingApp({ selfSignupEnabled: true });
+    await seedDocuments(context.dependencies.database, publishedDocuments);
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      context.clock.advance(11);
+      const response = await postJson(
+        context.app,
+        signupRequestPath,
+        validRequestBody(),
+      );
+      expect(response.status).toBe(202);
+    }
+
+    context.clock.advance(11);
+    const response = await postJson(
+      context.app,
+      signupRequestPath,
+      validRequestBody(),
+    );
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({
+      error: expect.objectContaining({
+        message: expect.stringContaining('23時間'),
+      }),
+    });
+  }, 180000);
 });
 
 describe('signup request throttle per client IP', () => {
