@@ -2090,6 +2090,12 @@ export function registerRestRoutes(
       context.req.param('id'),
     );
     if (existing) {
+      if (existing.status === 'onHold' && latestRevision?.approved_by == null)
+        return error(
+          'conflict',
+          '最新の版を承認してから予約し直してください',
+          409,
+        );
       if (existing.status === 'onHold' && latestRevision?.approved_by != null) {
         await db
           .prepare(

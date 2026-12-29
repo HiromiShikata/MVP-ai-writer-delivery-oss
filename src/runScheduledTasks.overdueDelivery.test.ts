@@ -455,4 +455,38 @@ describe('overdue scheduled deliveries', () => {
       body.items.find((item) => item.deliveryId === deliveryId)?.status,
     ).toBe('onHold');
   });
+
+  it('rejects rescheduling a held delivery while its latest revision is not approved', async () => {
+    const context = await createApprovedArticleContext({
+      reviewSeverities: [1],
+    });
+    const deliveryId = (
+      await (await scheduleDelivery(context, '2026-12-24T00:00:00.000Z')).json()
+    ).id as string;
+    context.clock.advance(61);
+    await runScheduledTasks(context.dependencies);
+    expect(await deliveryStatus(context, deliveryId)).toBe('onHold');
+
+    await context.dependencies.database
+      .prepare('INSERT INTO revisions VALUES (?,?,?,?,?,?,?,?,?)')
+      .bind(
+        'unapproved-revision',
+        context.articleId,
+        2,
+        'Newer unapproved title',
+        'body',
+        '[]',
+        null,
+        null,
+        null,
+      )
+      .run();
+
+    const response = await scheduleDelivery(
+      context,
+      '2026-12-24T03:00:00.000Z',
+    );
+    await expectError(response, 409);
+    expect(await deliveryStatus(context, deliveryId)).toBe('onHold');
+  });
 });
