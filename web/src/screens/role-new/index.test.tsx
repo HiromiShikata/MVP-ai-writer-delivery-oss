@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
+import { waitRendered } from '../../testing/waitRendered';
 
 const session = {
   user: {
@@ -32,10 +33,14 @@ describe('role creation screen', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const path = new URL(String(input), 'https://writer.example.test').pathname;
+        const path = new URL(String(input), 'https://writer.example.test')
+          .pathname;
         if (path === '/api/session')
           return new Response(JSON.stringify(session), { status: 200 });
-        if (path === '/api/tenants/example-corp/roles' && init?.method === 'POST')
+        if (
+          path === '/api/tenants/example-corp/roles' &&
+          init?.method === 'POST'
+        )
           return new Response(
             JSON.stringify({
               error: { code: 'conflict', message: serverMessage },
@@ -51,7 +56,9 @@ describe('role creation screen', () => {
     window.history.pushState({}, '', '/example-corp/roles/new');
     render(<App />);
 
-    const name = await screen.findByRole('textbox', { name: '名前' });
+    const name = await waitRendered(() =>
+      screen.getByRole('textbox', { name: '名前' }),
+    );
     await import('@testing-library/user-event').then(
       async ({ default: userEvent }) => {
         const user = userEvent.setup();
@@ -60,7 +67,9 @@ describe('role creation screen', () => {
       },
     );
 
-    expect(await screen.findByText(serverMessage)).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText(serverMessage)),
+    ).toBeInTheDocument();
     expect(screen.queryByText('通信に失敗しました')).not.toBeInTheDocument();
   });
 });

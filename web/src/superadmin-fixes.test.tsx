@@ -1,15 +1,23 @@
+import { cleanup, render, screen, within } from '@testing-library/react';
 import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chromium } from 'playwright';
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  inject,
+  it,
+  vi,
+} from 'vitest';
+import { chromium, type Browser } from 'playwright';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { App } from './App';
+import { waitRendered } from './testing/waitRendered';
+
+const closeTestContexts = async (browser: Browser) => {
+  await Promise.all(browser.contexts().map((context) => context.close()));
+};
 
 const tenant = {
   slug: 'example-corp',
@@ -87,9 +95,11 @@ describe('SuperAdmin tenant navigation', () => {
     window.history.pushState({}, '', '/account?tenant=example-corp-check');
     render(<App />);
 
-    const select = await screen.findByRole('combobox', { name: 'テナント' });
+    const select = await waitRendered(() =>
+      screen.getByRole('combobox', { name: 'テナント' }),
+    );
     expect(select).toHaveValue('example-corp-check');
-    const sidebar = await screen.findByRole('complementary');
+    const sidebar = await waitRendered(() => screen.getByRole('complementary'));
     for (const link of within(sidebar).getAllByRole('link'))
       expect(link).toHaveAttribute(
         'href',
@@ -107,11 +117,13 @@ describe('SuperAdmin tenant navigation', () => {
     window.history.pushState({}, '', '/example-corp/series');
     render(<App />);
 
-    expect(await screen.findByText('架空制作株式会社')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('架空制作株式会社')),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole('combobox', { name: 'テナント' }),
     ).not.toBeInTheDocument();
-    const sidebar = await screen.findByRole('complementary');
+    const sidebar = await waitRendered(() => screen.getByRole('complementary'));
     expect(within(sidebar).getByRole('link', { name: '連載' })).toHaveAttribute(
       'href',
       '/example-corp/series',
@@ -132,7 +144,9 @@ describe('SuperAdmin tenant navigation', () => {
       window.history.pushState({}, '', path);
       render(<App />);
 
-      const select = await screen.findByRole('combobox', { name: 'テナント' });
+      const select = await waitRendered(() =>
+        screen.getByRole('combobox', { name: 'テナント' }),
+      );
       expect(select).toHaveValue(selectedValue);
       expect(
         within(select).getByRole('option', { name: '架空制作株式会社' }),
@@ -151,15 +165,17 @@ describe('SuperAdmin tenant navigation', () => {
     window.history.pushState({}, '', '/example-corp/series');
     render(<App />);
 
-    const select = await screen.findByRole('combobox', { name: 'テナント' });
+    const select = await waitRendered(() =>
+      screen.getByRole('combobox', { name: 'テナント' }),
+    );
     const user = await import('@testing-library/user-event').then(
       ({ default: userEvent }) => userEvent.setup(),
     );
     await user.selectOptions(select, 'example-corp-check');
-    await waitFor(() =>
+    await waitRendered(() =>
       expect(window.location.pathname).toBe('/example-corp-check/series'),
     );
-    const sidebar = await screen.findByRole('complementary');
+    const sidebar = await waitRendered(() => screen.getByRole('complementary'));
     for (const label of [
       '連載',
       '記事',
@@ -214,16 +230,22 @@ describe('SuperAdmin tenant navigation', () => {
     render(<App />);
 
     expect(
-      await screen.findByText('mvp-owner@example-corp.invalid'),
+      await waitRendered(() =>
+        screen.getByText('mvp-owner@example-corp.invalid'),
+      ),
     ).toBeInTheDocument();
-    const select = await screen.findByRole('combobox', { name: 'テナント' });
+    const select = await waitRendered(() =>
+      screen.getByRole('combobox', { name: 'テナント' }),
+    );
     const user = await import('@testing-library/user-event').then(
       ({ default: userEvent }) => userEvent.setup(),
     );
     await user.selectOptions(select, 'example-corp-check');
 
     expect(
-      await screen.findByText('mvp-member@example-corp.invalid'),
+      await waitRendered(() =>
+        screen.getByText('mvp-member@example-corp.invalid'),
+      ),
     ).toBeInTheDocument();
     expect(
       screen.queryByText('mvp-owner@example-corp.invalid'),
@@ -236,7 +258,7 @@ describe('SuperAdmin tenant navigation', () => {
     window.history.pushState({}, '', '/example-corp/users');
     render(<App />);
 
-    const sidebar = await screen.findByRole('complementary');
+    const sidebar = await waitRendered(() => screen.getByRole('complementary'));
     const sectionLabel = within(sidebar).getByText('設定');
     const usersLink = within(sidebar).getByRole('link', { name: 'ユーザー' });
     expect(sectionLabel).toHaveClass('shell-section-label');
@@ -253,8 +275,10 @@ describe('SuperAdmin tenant navigation', () => {
     window.history.pushState({}, '', '/admin/tenants');
     render(<App />);
 
-    const sidebar = await screen.findByRole('complementary');
-    expect(await screen.findByText('SuperAdmin')).toBeInTheDocument();
+    const sidebar = await waitRendered(() => screen.getByRole('complementary'));
+    expect(
+      await waitRendered(() => screen.getByText('SuperAdmin')),
+    ).toBeInTheDocument();
     expect(
       within(sidebar).getByRole('link', { name: 'テナント' }),
     ).toHaveAttribute('href', '/admin/tenants');
@@ -288,12 +312,16 @@ describe('user role display', () => {
     window.history.pushState({}, '', '/example-corp/users');
     render(<App />);
 
-    expect(await screen.findByText('架空制作メンバー')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('架空制作メンバー')),
+    ).toBeInTheDocument();
     expect(
       screen.getByText('mvp-member@example-corp.invalid'),
     ).toBeInTheDocument();
     expect(screen.getByText('有効')).toBeInTheDocument();
-    expect(await screen.findByText('Owner、ライター')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('Owner、ライター')),
+    ).toBeInTheDocument();
   });
 
   it('renders 未割り当て only when the API roleNames array is empty', async () => {
@@ -316,7 +344,9 @@ describe('user role display', () => {
     window.history.pushState({}, '', '/example-corp/users');
     render(<App />);
 
-    expect(await screen.findByText('未割り当て')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('未割り当て')),
+    ).toBeInTheDocument();
   });
 
   it('renders actual role names in the SuperAdmin tenant detail', async () => {
@@ -344,16 +374,27 @@ describe('user role display', () => {
     window.history.pushState({}, '', '/admin/tenants/example-corp');
     render(<App />);
 
-    expect(await screen.findByText('架空制作メンバー')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('架空制作メンバー')),
+    ).toBeInTheDocument();
     expect(
       screen.getByText('mvp-member@example-corp.invalid'),
     ).toBeInTheDocument();
     expect(screen.getByText('有効')).toBeInTheDocument();
-    expect(await screen.findByText('Owner、ライター')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('Owner、ライター')),
+    ).toBeInTheDocument();
   });
 });
 
 describe('mobile user list layout', () => {
+  let browser: Browser;
+  beforeAll(async () => {
+    browser = await chromium.connect(inject('browserWsEndpoint'));
+  });
+  afterAll(async () => {
+    await browser?.close();
+  });
   it('keeps every user-list cell and mobile column label at least 14px at 390px', async () => {
     installFetch(ownerSession, {
       '/api/tenants/example-corp/users': {
@@ -373,13 +414,14 @@ describe('mobile user list layout', () => {
     });
     window.history.pushState({}, '', '/example-corp/users');
     render(<App />);
-    await screen.findByText('mvp-member@example-corp.invalid');
+    await waitRendered(() =>
+      screen.getByText('mvp-member@example-corp.invalid'),
+    );
     const markup = document.body.innerHTML;
     const css = await readFile(
       join(process.cwd(), 'web/src/styles/app.css'),
       'utf8',
     );
-    const browser = await chromium.launch();
     try {
       const page = await browser.newPage({
         viewport: { width: 390, height: 844 },
@@ -415,7 +457,7 @@ describe('mobile user list layout', () => {
         '"操作"',
       ]);
     } finally {
-      await browser.close();
+      await closeTestContexts(browser);
     }
   });
 
@@ -431,15 +473,18 @@ describe('mobile user list layout', () => {
       });
       window.history.pushState({}, '', path);
       render(<App />);
-      const select = await screen.findByRole('combobox', { name: 'テナント' });
+      const select = await waitRendered(() =>
+        screen.getByRole('combobox', { name: 'テナント' }),
+      );
       expect(select).toHaveValue(selectedValue);
-      expect(await screen.findByText('Fixture Owner')).toBeInTheDocument();
+      expect(
+        await waitRendered(() => screen.getByText('Fixture Owner')),
+      ).toBeInTheDocument();
       const markup = document.body.innerHTML;
       const css = await readFile(
         join(process.cwd(), 'web/src/styles/app.css'),
         'utf8',
       );
-      const browser = await chromium.launch();
       try {
         const page = await browser.newPage({
           viewport: { width: 390, height: 844 },
@@ -476,7 +521,7 @@ describe('mobile user list layout', () => {
           geometry.viewportWidth,
         );
       } finally {
-        await browser.close();
+        await closeTestContexts(browser);
       }
     },
   );
@@ -509,13 +554,12 @@ describe('mobile user list layout', () => {
     });
     window.history.pushState({}, '', '/example-corp/users');
     render(<App />);
-    await screen.findByText('sample.owner@example.net');
+    await waitRendered(() => screen.getByText('sample.owner@example.net'));
     const markup = document.body.innerHTML;
     const css = await readFile(
       join(process.cwd(), 'web/src/styles/app.css'),
       'utf8',
     );
-    const browser = await chromium.launch();
     try {
       const page = await browser.newPage({
         viewport: { width: 390, height: 844 },
@@ -552,7 +596,7 @@ describe('mobile user list layout', () => {
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(390);
     } finally {
-      await browser.close();
+      await closeTestContexts(browser);
     }
   });
 
@@ -575,15 +619,16 @@ describe('mobile user list layout', () => {
     });
     window.history.pushState({}, '', '/example-corp/series');
     render(<App />);
-    await screen.findByText(
-      '架空制作株式会社の展示会レポートを毎週届ける長い連載タイトル',
+    await waitRendered(() =>
+      screen.getByText(
+        '架空制作株式会社の展示会レポートを毎週届ける長い連載タイトル',
+      ),
     );
     const markup = document.body.innerHTML;
     const css = await readFile(
       join(process.cwd(), 'web/src/styles/app.css'),
       'utf8',
     );
-    const browser = await chromium.launch();
     try {
       const page = await browser.newPage({
         viewport: { width: 390, height: 844 },
@@ -639,7 +684,7 @@ describe('mobile user list layout', () => {
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(390);
     } finally {
-      await browser.close();
+      await closeTestContexts(browser);
     }
   });
 
@@ -663,15 +708,16 @@ describe('mobile user list layout', () => {
     });
     window.history.pushState({}, '', '/example-corp/users');
     render(<App />);
-    await screen.findByText(
-      'mvp-member-with-a-very-long-company-address@example-corp.invalid',
+    await waitRendered(() =>
+      screen.getByText(
+        'mvp-member-with-a-very-long-company-address@example-corp.invalid',
+      ),
     );
     const markup = document.body.innerHTML;
     const css = await readFile(
       join(process.cwd(), 'web/src/styles/app.css'),
       'utf8',
     );
-    const browser = await chromium.launch();
     try {
       const page = await browser.newPage({
         viewport: { width: 390, height: 844 },
@@ -699,7 +745,7 @@ describe('mobile user list layout', () => {
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(390);
     } finally {
-      await browser.close();
+      await closeTestContexts(browser);
     }
   });
 
@@ -712,7 +758,6 @@ describe('mobile user list layout', () => {
       join(process.cwd(), 'web/src/styles/app.css'),
       'utf8',
     );
-    const browser = await chromium.launch();
     try {
       const ownerPage = await browser.newPage({
         viewport: { width: 390, height: 844 },
@@ -728,7 +773,9 @@ describe('mobile user list layout', () => {
       installFetch(superAdminSession);
       window.history.pushState({}, '', '/example-corp/series');
       render(<App />);
-      await screen.findByRole('combobox', { name: 'テナント' });
+      await waitRendered(() =>
+        screen.getByRole('combobox', { name: 'テナント' }),
+      );
       const superAdminMarkup = document.body.innerHTML;
       const superAdminPage = await browser.newPage({
         viewport: { width: 390, height: 844 },
@@ -747,17 +794,24 @@ describe('mobile user list layout', () => {
           .evaluate((element) => element.scrollHeight <= element.clientHeight),
       ).toBe(true);
     } finally {
-      await browser.close();
+      await closeTestContexts(browser);
     }
   });
 });
 
 describe('desktop SuperAdmin sidebar layout', () => {
+  let browser: Browser;
+  beforeAll(async () => {
+    browser = await chromium.connect(inject('browserWsEndpoint'));
+  });
+  afterAll(async () => {
+    await browser?.close();
+  });
   it('keeps every tenant navigation link on one line with the same width at 1280px', async () => {
     installFetch(superAdminSession);
     window.history.pushState({}, '', '/example-corp/users');
     render(<App />);
-    const sidebar = await screen.findByRole('complementary');
+    const sidebar = await waitRendered(() => screen.getByRole('complementary'));
     const expectedLabels = [
       '連載',
       '記事',
@@ -778,7 +832,6 @@ describe('desktop SuperAdmin sidebar layout', () => {
       join(process.cwd(), 'web/src/styles/app.css'),
       'utf8',
     );
-    const browser = await chromium.launch();
     try {
       const page = await browser.newPage({
         viewport: { width: 1280, height: 844 },
@@ -807,7 +860,7 @@ describe('desktop SuperAdmin sidebar layout', () => {
         ),
       ).toBe(true);
     } finally {
-      await browser.close();
+      await closeTestContexts(browser);
     }
   });
 });

@@ -13,3 +13,8 @@ export type Delivery = {
   clickCount: number;
   applicationCount: number;
 };
+
+export const deliveryLateLimitMinutes = 60;
+
+export const deliveryLateCutoff = (now: Date): string =>
+  new Date(now.getTime() - deliveryLateLimitMinutes * 60_000).toISOString();

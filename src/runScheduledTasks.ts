@@ -1,5 +1,6 @@
 import type { AppDependencies } from './appDependencies';
 import { notifyOperatorError } from './domain/usecase/notifyOperatorError';
+import { deliveryLateCutoff } from './domain/entity/Delivery';
 import { recordOperatorErrorReport } from './recordOperatorErrorReport';
 import {
   composeArticleUserPrompt,
@@ -713,11 +714,19 @@ async function processReviews(dependencies: AppDependencies): Promise<boolean> {
 }
 async function processDeliveries(dependencies: AppDependencies): Promise<void> {
   const now = dependencies.clock.now().toISOString();
+  const lateCutoff = deliveryLateCutoff(dependencies.clock.now());
+  await dependencies.database
+    .prepare(
+      'UPDATE deliveries SET status="onHold",lease_until=NULL,next_attempt_at=NULL WHERE (status="scheduled" OR (status="sending" AND lease_until<=?)) AND scheduled_at<?',
+    )
+    .bind(now, lateCutoff)
+    .run();
   const due = await rows(
     dependencies.database,
-    'SELECT * FROM deliveries WHERE (status="scheduled" OR (status="sending" AND lease_until<=?)) AND scheduled_at<=? AND (next_attempt_at IS NULL OR next_attempt_at<=?)',
+    'SELECT * FROM deliveries WHERE (status="scheduled" OR (status="sending" AND lease_until<=?)) AND scheduled_at<=? AND scheduled_at>=? AND (next_attempt_at IS NULL OR next_attempt_at<=?)',
     now,
     now,
+    lateCutoff,
     now,
   );
   for (const delivery of due) {

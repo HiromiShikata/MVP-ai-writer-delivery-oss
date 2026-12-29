@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { runScheduledTasks } from './runScheduledTasks';
 import { createTestingApp, initialAccounts, signIn } from './testing/app';
+import {
+  createPreparation,
+  registerPreparationHooks,
+} from './testing/preparation';
 
 const requestJson = (
   app: ReturnType<typeof import('./createApp').createApp>,
@@ -20,128 +24,177 @@ const requestJson = (
       : { body: JSON.stringify(body) }),
   });
 
+const need = <T>(value: T | undefined): T => {
+  if (value === undefined) throw new Error('preparation value is missing');
+  return value;
+};
+
 describe('article delivery feature flag', () => {
-  it('keeps the complete article delivery path available when enabled', async () => {
-    const context = await createTestingApp({
-      articleDeliveryEnabled: true,
-      httpResponses: [new Response('{}', { status: 201 })],
+  describe('when enabled', () => {
+    const flow: {
+      context?: Awaited<ReturnType<typeof createTestingApp>>;
+      cookie?: string;
+      writerId?: string;
+      channelId?: string;
+      seriesId?: string;
+      articleId?: string;
+      deliveryId?: string;
+    } = {};
+
+    registerPreparationHooks(
+      createPreparation([
+        async () => {
+          flow.context = await createTestingApp({
+            articleDeliveryEnabled: true,
+            httpResponses: [new Response('{}', { status: 201 })],
+          });
+          flow.cookie = await signIn(
+            flow.context.app,
+            initialAccounts.owner.email,
+            initialAccounts.owner.password,
+          );
+        },
+        async () => {
+          const { app } = need(flow.context);
+          const cookie = need(flow.cookie);
+          const writer = await requestJson(
+            app,
+            '/api/tenants/example-corp/writers',
+            'POST',
+            { name: '試験 ライター', persona: '展示会を取材する' },
+            cookie,
+          );
+          const reviewer = await requestJson(
+            app,
+            '/api/tenants/example-corp/reviewers',
+            'POST',
+            {
+              name: '試験 レビュアー',
+              viewpoint: '読者',
+              instruction: '厳密に確認',
+            },
+            cookie,
+          );
+          const material = await requestJson(
+            app,
+            '/api/tenants/example-corp/source-materials',
+            'POST',
+            {
+              kind: 'exhibition',
+              title: 'Example Event 2026',
+              source: '試験資料',
+              body: 'Example article body',
+            },
+            cookie,
+          );
+          const channel = await requestJson(
+            app,
+            '/api/tenants/example-corp/delivery-channels',
+            'POST',
+            { name: '展示会配信', readerDescription: '展示会読者' },
+            cookie,
+          );
+          expect(
+            [writer, reviewer, material, channel].every(
+              (response) => response.status >= 200 && response.status < 300,
+            ),
+          ).toBe(true);
+          flow.writerId = (await writer.json()).id as string;
+          flow.channelId = (await channel.json()).id as string;
+        },
+        async () => {
+          const { app, dependencies } = need(flow.context);
+          const cookie = need(flow.cookie);
+          const series = await requestJson(
+            app,
+            '/api/tenants/example-corp/series',
+            'POST',
+            {
+              writerId: need(flow.writerId),
+              title: '展示会レポート',
+              purpose: '価値を伝える',
+              articleCount: 1,
+              deliveryChannelIds: [need(flow.channelId)],
+            },
+            cookie,
+          );
+          expect(series.status).toBe(201);
+          flow.seriesId = (await series.json()).id as string;
+          await runScheduledTasks(dependencies);
+        },
+        async () => {
+          const { app, dependencies } = need(flow.context);
+          const cookie = need(flow.cookie);
+          expect(
+            (
+              await requestJson(
+                app,
+                `/api/tenants/example-corp/series/${need(flow.seriesId)}/plan-approval`,
+                'PUT',
+                {},
+                cookie,
+              )
+            ).status,
+          ).toBe(200);
+          await runScheduledTasks(dependencies);
+          const articles = await app.request(
+            '/api/tenants/example-corp/articles',
+            { headers: { Cookie: cookie } },
+          );
+          flow.articleId = (await articles.json()).items[0].id as string;
+        },
+        async () => {
+          const { app } = need(flow.context);
+          const cookie = need(flow.cookie);
+          const approval = await requestJson(
+            app,
+            `/api/tenants/example-corp/articles/${need(flow.articleId)}/approval`,
+            'PUT',
+            { revisionNumber: 1 },
+            cookie,
+          );
+          expect(approval.status).toBe(204);
+          await requestJson(
+            app,
+            `/api/tenants/example-corp/delivery-channels/${need(flow.channelId)}/integration`,
+            'PUT',
+            {
+              mode: 'push',
+              endpointUrl: 'https://delivery.example.test/articles',
+              credentialReference: 'DELIVERY_TEST_SECRET',
+            },
+            cookie,
+          );
+        },
+        async () => {
+          const { app, dependencies } = need(flow.context);
+          const cookie = need(flow.cookie);
+          const delivery = await requestJson(
+            app,
+            `/api/tenants/example-corp/articles/${need(flow.articleId)}/deliveries`,
+            'POST',
+            {
+              deliveryChannelId: need(flow.channelId),
+              scheduledAt: '2026-12-24T00:00:00.000Z',
+            },
+            cookie,
+          );
+          expect(delivery.status).toBe(201);
+          flow.deliveryId = (await delivery.json()).id as string;
+          await runScheduledTasks(dependencies);
+        },
+      ]),
+    );
+
+    it('keeps the complete article delivery path available when enabled', async () => {
+      const context = need(flow.context);
+      expect(context.httpClient.requests).toHaveLength(1);
+      const storedDelivery = await context.dependencies.database
+        .prepare('SELECT status FROM deliveries WHERE id=?')
+        .bind(need(flow.deliveryId))
+        .first<{ status: string }>();
+      expect(storedDelivery?.status).toBe('sent');
     });
-    const cookie = await signIn(
-      context.app,
-      initialAccounts.owner.email,
-      initialAccounts.owner.password,
-    );
-    const writer = await requestJson(
-      context.app,
-      '/api/tenants/example-corp/writers',
-      'POST',
-      { name: '試験 ライター', persona: '展示会を取材する' },
-      cookie,
-    );
-    const reviewer = await requestJson(
-      context.app,
-      '/api/tenants/example-corp/reviewers',
-      'POST',
-      { name: '試験 レビュアー', viewpoint: '読者', instruction: '厳密に確認' },
-      cookie,
-    );
-    const material = await requestJson(
-      context.app,
-      '/api/tenants/example-corp/source-materials',
-      'POST',
-      {
-        kind: 'exhibition',
-        title: 'Example Event 2026',
-        source: '試験資料',
-        body: 'Example article body',
-      },
-      cookie,
-    );
-    const channel = await requestJson(
-      context.app,
-      '/api/tenants/example-corp/delivery-channels',
-      'POST',
-      { name: '展示会配信', readerDescription: '展示会読者' },
-      cookie,
-    );
-    expect(
-      [writer, reviewer, material, channel].every(
-        (response) => response.status >= 200 && response.status < 300,
-      ),
-    ).toBe(true);
-    const writerId = (await writer.json()).id as string;
-    const channelId = (await channel.json()).id as string;
-    const series = await requestJson(
-      context.app,
-      '/api/tenants/example-corp/series',
-      'POST',
-      {
-        writerId,
-        title: '展示会レポート',
-        purpose: '価値を伝える',
-        articleCount: 1,
-        deliveryChannelIds: [channelId],
-      },
-      cookie,
-    );
-    expect(series.status).toBe(201);
-    const seriesId = (await series.json()).id as string;
-    await runScheduledTasks(context.dependencies);
-    expect(
-      (
-        await requestJson(
-          context.app,
-          `/api/tenants/example-corp/series/${seriesId}/plan-approval`,
-          'PUT',
-          {},
-          cookie,
-        )
-      ).status,
-    ).toBe(200);
-    await runScheduledTasks(context.dependencies);
-    const articles = await context.app.request(
-      '/api/tenants/example-corp/articles',
-      { headers: { Cookie: cookie } },
-    );
-    const articleId = (await articles.json()).items[0].id as string;
-    const approval = await requestJson(
-      context.app,
-      `/api/tenants/example-corp/articles/${articleId}/approval`,
-      'PUT',
-      { revisionNumber: 1 },
-      cookie,
-    );
-    expect(approval.status).toBe(204);
-    await requestJson(
-      context.app,
-      `/api/tenants/example-corp/delivery-channels/${channelId}/integration`,
-      'PUT',
-      {
-        mode: 'push',
-        endpointUrl: 'https://delivery.example.test/articles',
-        credentialReference: 'DELIVERY_TEST_SECRET',
-      },
-      cookie,
-    );
-    const delivery = await requestJson(
-      context.app,
-      `/api/tenants/example-corp/articles/${articleId}/deliveries`,
-      'POST',
-      {
-        deliveryChannelId: channelId,
-        scheduledAt: '2026-12-24T00:00:00.000Z',
-      },
-      cookie,
-    );
-    expect(delivery.status).toBe(201);
-    const deliveryId = (await delivery.json()).id as string;
-    await runScheduledTasks(context.dependencies);
-    expect(context.httpClient.requests).toHaveLength(1);
-    const storedDelivery = await context.dependencies.database
-      .prepare('SELECT status FROM deliveries WHERE id=?')
-      .bind(deliveryId)
-      .first<{ status: string }>();
-    expect(storedDelivery?.status).toBe('sent');
   });
 
   it('makes every product API entry point unreachable and leaves delivery work unchanged when disabled', async () => {

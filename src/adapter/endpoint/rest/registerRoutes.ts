@@ -18,6 +18,7 @@ import { HTTPException } from 'hono/http-exception';
 import { notifyOperatorError } from '../../../domain/usecase/notifyOperatorError';
 import { recordOperatorErrorReport } from '../../../recordOperatorErrorReport';
 import { legalDocumentKinds } from '../../../domain/entity/LegalDocument';
+import { deliveryLateCutoff } from '../../../domain/entity/Delivery';
 import { D1LegalDocumentRepository } from '../../repository/D1LegalDocumentRepository';
 import { getCurrentLegalDocument } from '../../../domain/usecase/getCurrentLegalDocument';
 import { recordUserLegalConsent } from '../../../domain/usecase/recordUserLegalConsent';
@@ -2035,6 +2036,17 @@ export function registerRestRoutes(
     );
     if ('response' in guard) return guard.response;
     const body = await parseBody(context.req.raw);
+    const scheduledAtMs = Date.parse(String(body.scheduledAt));
+    if (
+      Number.isNaN(scheduledAtMs) ||
+      scheduledAtMs < dependencies.clock.now().getTime()
+    )
+      return error(
+        'invalidRequest',
+        '予約の時刻は現在より後の日時で指定してください',
+        400,
+      );
+    const scheduledAt = new Date(scheduledAtMs).toISOString();
     const article = await one(
       db,
       'SELECT a.* FROM articles a JOIN series s ON s.id=a.series_id WHERE a.id=? AND s.tenant_id=?',
@@ -2078,12 +2090,18 @@ export function registerRestRoutes(
       context.req.param('id'),
     );
     if (existing) {
+      if (existing.status === 'onHold' && latestRevision?.approved_by == null)
+        return error(
+          'conflict',
+          '最新の版を承認してから予約し直してください',
+          409,
+        );
       if (existing.status === 'onHold' && latestRevision?.approved_by != null) {
         await db
           .prepare(
             'UPDATE deliveries SET scheduled_at=?,status="scheduled",sent_revision_id=? WHERE id=?',
           )
-          .bind(body.scheduledAt, latestRevision.id, existing.id)
+          .bind(scheduledAt, latestRevision.id, existing.id)
           .run();
         await db
           .prepare('UPDATE articles SET status="scheduled" WHERE id=?')
@@ -2114,7 +2132,7 @@ export function registerRestRoutes(
         id,
         article.id,
         body.deliveryChannelId,
-        body.scheduledAt,
+        scheduledAt,
         'scheduled',
         rev.id,
       )
@@ -2128,7 +2146,7 @@ export function registerRestRoutes(
         id,
         articleId: article.id,
         deliveryChannelId: body.deliveryChannelId,
-        scheduledAt: body.scheduledAt,
+        scheduledAt,
         status: 'scheduled',
         sentArticleRevisionId: rev.id,
         sentCount: 0,
@@ -2157,10 +2175,11 @@ export function registerRestRoutes(
     const until = url.searchParams.get('until') ?? nowIso(dependencies.clock);
     const rows = await list(
       db,
-      'SELECT d.*,r.title,r.body FROM deliveries d JOIN revisions r ON r.id=d.sent_revision_id JOIN revisions latest ON latest.article_id=d.article_id AND latest.number=(SELECT MAX(number) FROM revisions WHERE article_id=d.article_id) WHERE d.channel_id=? AND d.status="scheduled" AND d.scheduled_at<=? AND d.scheduled_at<=? AND latest.approved_by IS NOT NULL LIMIT ? OFFSET ?',
+      'SELECT d.*,r.title,r.body FROM deliveries d JOIN revisions r ON r.id=d.sent_revision_id JOIN revisions latest ON latest.article_id=d.article_id AND latest.number=(SELECT MAX(number) FROM revisions WHERE article_id=d.article_id) WHERE d.channel_id=? AND d.status="scheduled" AND d.scheduled_at<=? AND d.scheduled_at<=? AND d.scheduled_at>=? AND latest.approved_by IS NOT NULL LIMIT ? OFFSET ?',
       integration.channel_id,
       nowIso(dependencies.clock),
       until,
+      deliveryLateCutoff(dependencies.clock.now()),
       limit,
       offset,
     );

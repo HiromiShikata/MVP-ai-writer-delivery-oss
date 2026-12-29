@@ -3,7 +3,6 @@ import {
   configure,
   fireEvent,
   render,
-  waitFor,
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -15,8 +14,15 @@ import {
   createTestingApp,
   initialAccounts,
   signIn,
+  type DatabaseSnapshot,
 } from '../../src/testing/app';
+import {
+  completePreparation,
+  createPreparation,
+  registerPreparationHooks,
+} from '../../src/testing/preparation';
 import { App } from './App';
+import { pendingRequests, waitRendered } from './testing/waitRendered';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', {
   url: 'https://writer.example.test/login',
@@ -38,19 +44,6 @@ dom.window.HTMLElement.prototype.detachEvent = () => undefined;
 const tenantSlug = 'example-corp';
 const asyncUtilTimeout = 20000;
 configure({ asyncUtilTimeout });
-
-let databaseSnapshot: Awaited<ReturnType<typeof captureDatabaseSnapshot>>;
-let seededContent: {
-  cookie: string;
-  writerId: string;
-  reviewerId: string;
-  sourceMaterialId: string;
-  channelId: string;
-  seriesId: string;
-  articleId: string;
-  userId: string;
-  roleId: string;
-};
 
 const invitationTokenFromUrl = (invitationUrl: string) => {
   const token = new URL(invitationUrl).pathname
@@ -110,9 +103,7 @@ async function renderRealScreen(
 async function expectNoFailedRequests(
   failedRequests: { path: string; status: number }[],
 ) {
-  await waitFor(() => expect(failedRequests).toEqual([]), {
-    timeout: asyncUtilTimeout,
-  });
+  await waitRendered(() => expect(failedRequests).toEqual([]));
 }
 
 function renderedScreen() {
@@ -120,149 +111,235 @@ function renderedScreen() {
 }
 
 async function changeField(label: string, value: string) {
-  const field = await renderedScreen().findByLabelText(label);
+  const field = await waitRendered(() =>
+    renderedScreen().getByLabelText(label),
+  );
   const user = userEvent.setup({ document: window.document });
   await user.clear(field);
   await user.type(field, value);
-  await waitFor(() => expect(field).toHaveValue(value));
+  await waitRendered(() => expect(field).toHaveValue(value));
 }
 
 async function selectField(label: string, value: string) {
-  const field = await renderedScreen().findByLabelText(label);
-  await waitFor(() =>
+  const field = await waitRendered(() =>
+    renderedScreen().getByLabelText(label),
+  );
+  await waitRendered(() =>
     expect(field.querySelectorAll('option').length).toBeGreaterThan(0),
   );
   await userEvent
     .setup({ document: window.document })
     .selectOptions(field, value);
-  await waitFor(() => expect(field).toHaveValue(value));
+  await waitRendered(() => expect(field).toHaveValue(value));
 }
 
 async function waitForSelectedOption(label: string, optionName: string) {
-  const field = await renderedScreen().findByLabelText(label);
-  await waitFor(() => expect(field).toHaveDisplayValue(optionName));
+  const field = await waitRendered(() =>
+    renderedScreen().getByLabelText(label),
+  );
+  await waitRendered(() => expect(field).toHaveDisplayValue(optionName));
 }
 
 async function waitForCheckedBox(name: RegExp) {
-  const checkbox = await renderedScreen().findByRole('checkbox', { name });
-  await waitFor(() => expect(checkbox).toBeChecked());
+  const checkbox = await waitRendered(() =>
+    renderedScreen().getByRole('checkbox', { name }),
+  );
+  await waitRendered(() => expect(checkbox).toBeChecked());
 }
 
-async function seedContent() {
-  if (databaseSnapshot) {
-    return {
-      ...(await createTestingApp({ databaseSnapshot })),
-      ...seededContent,
-    };
+type SeededContent = {
+  cookie: string;
+  writerId: string;
+  reviewerId: string;
+  sourceMaterialId: string;
+  channelId: string;
+  seriesId: string;
+  articleId: string;
+  userId: string;
+  roleId: string;
+};
+
+const createSeedPreparation = () => {
+  const parts: {
+    context?: Awaited<ReturnType<typeof createTestingApp>>;
+    cookie?: string;
+    writerId?: string;
+    reviewerId?: string;
+    sourceMaterialId?: string;
+    channelId?: string;
+    seriesId?: string;
+    articleId?: string;
+    snapshot?: DatabaseSnapshot;
+    userId?: string;
+    roleId?: string;
+  } = {};
+  function need<T>(value: T | undefined, name: string): T {
+    if (value === undefined) throw new Error(`${name} is not seeded yet`);
+    return value;
   }
-  const context = await createTestingApp();
-  const cookie = await signIn(
-    context.app,
-    initialAccounts.owner.email,
-    initialAccounts.owner.password,
-  );
-  const writer = await requestJson(
-    context.app,
-    `/api/tenants/${tenantSlug}/writers`,
-    'POST',
-    { name: '展示会ライター', persona: '展示会の学びを伝える' },
-    cookie,
-  );
-  const reviewer = await requestJson(
-    context.app,
-    `/api/tenants/${tenantSlug}/reviewers`,
-    'POST',
-    {
-      name: '品質レビュアー',
-      viewpoint: '読者',
-      instruction: '根拠を確認する',
+  const steps = [
+    async () => {
+      parts.context = await createTestingApp();
     },
-    cookie,
-  );
-  await requestJson(
-    context.app,
-    `/api/tenants/${tenantSlug}/roles`,
-    'POST',
-    { name: '記事担当', permissions: [] },
-    cookie,
-  );
-  const sourceMaterial = await requestJson(
-    context.app,
-    `/api/tenants/${tenantSlug}/source-materials`,
-    'POST',
-    {
-      kind: 'exhibition',
-      title: 'Example Event 2026',
-      source: '架空制作株式会社の展示会メモ',
-      body: '展示会で得た学びをメールマガジンにする。',
+    async () => {
+      parts.cookie = await signIn(
+        need(parts.context, 'context').app,
+        initialAccounts.owner.email,
+        initialAccounts.owner.password,
+      );
+      const owner = await need(parts.context, 'context')
+        .dependencies.database.prepare('SELECT id FROM users WHERE email=?')
+        .bind(initialAccounts.owner.email)
+        .first<{ id: string }>();
+      parts.userId = need(owner ? owner.id : undefined, 'owner user');
+      const role = await need(parts.context, 'context')
+        .dependencies.database.prepare(
+          'SELECT role_id AS id FROM user_roles WHERE user_id=?',
+        )
+        .bind(parts.userId)
+        .first<{ id: string }>();
+      parts.roleId = need(role ? role.id : undefined, 'owner role');
     },
-    cookie,
-  );
-  const channel = await requestJson(
-    context.app,
-    `/api/tenants/${tenantSlug}/delivery-channels`,
-    'POST',
-    {
-      name: '架空制作メールマガジン',
-      readerDescription: '展示会に関心のある読者',
+    async () => {
+      const context = need(parts.context, 'context');
+      const cookie = need(parts.cookie, 'cookie');
+      const writer = await requestJson(
+        context.app,
+        `/api/tenants/${tenantSlug}/writers`,
+        'POST',
+        { name: '展示会ライター', persona: '展示会の学びを伝える' },
+        cookie,
+      );
+      const reviewer = await requestJson(
+        context.app,
+        `/api/tenants/${tenantSlug}/reviewers`,
+        'POST',
+        {
+          name: '品質レビュアー',
+          viewpoint: '読者',
+          instruction: '根拠を確認する',
+        },
+        cookie,
+      );
+      await requestJson(
+        context.app,
+        `/api/tenants/${tenantSlug}/roles`,
+        'POST',
+        { name: '記事担当', permissions: [] },
+        cookie,
+      );
+      const sourceMaterial = await requestJson(
+        context.app,
+        `/api/tenants/${tenantSlug}/source-materials`,
+        'POST',
+        {
+          kind: 'exhibition',
+          title: 'Example Event 2026',
+          source: '架空制作株式会社の展示会メモ',
+          body: '展示会で得た学びをメールマガジンにする。',
+        },
+        cookie,
+      );
+      const channel = await requestJson(
+        context.app,
+        `/api/tenants/${tenantSlug}/delivery-channels`,
+        'POST',
+        {
+          name: '架空制作メールマガジン',
+          readerDescription: '展示会に関心のある読者',
+        },
+        cookie,
+      );
+      parts.writerId = (
+        await responseJson<{ id: string }>(writer, 'writer')
+      ).id;
+      parts.reviewerId = (
+        await responseJson<{ id: string }>(reviewer, 'reviewer')
+      ).id;
+      parts.sourceMaterialId = (
+        await responseJson<{ id: string }>(sourceMaterial, 'source')
+      ).id;
+      parts.channelId = (
+        await responseJson<{ id: string }>(channel, 'channel')
+      ).id;
     },
-    cookie,
-  );
-  const writerId = (await responseJson<{ id: string }>(writer, 'writer')).id;
-  const reviewerId = (await responseJson<{ id: string }>(reviewer, 'reviewer'))
-    .id;
-  const sourceMaterialId = (
-    await responseJson<{ id: string }>(sourceMaterial, 'source')
-  ).id;
-  const channelId = (await responseJson<{ id: string }>(channel, 'channel')).id;
-  const series = await requestJson(
-    context.app,
-    `/api/tenants/${tenantSlug}/series`,
-    'POST',
-    {
-      writerId,
-      title: '展示会の学び',
-      purpose: '展示会の学びを届ける',
-      articleCount: 1,
-      deliveryChannelIds: [channelId],
+    async () => {
+      const context = need(parts.context, 'context');
+      const series = await requestJson(
+        context.app,
+        `/api/tenants/${tenantSlug}/series`,
+        'POST',
+        {
+          writerId: need(parts.writerId, 'writerId'),
+          title: '展示会の学び',
+          purpose: '展示会の学びを届ける',
+          articleCount: 1,
+          deliveryChannelIds: [need(parts.channelId, 'channelId')],
+        },
+        need(parts.cookie, 'cookie'),
+      );
+      parts.seriesId = (
+        await responseJson<{ id: string }>(series, 'series')
+      ).id;
+      await runScheduledTasks(context.dependencies);
     },
-    cookie,
-  );
-  const seriesId = (await responseJson<{ id: string }>(series, 'series')).id;
-  await runScheduledTasks(context.dependencies);
-  await requestJson(
-    context.app,
-    `/api/tenants/${tenantSlug}/series/${seriesId}/plan-approval`,
-    'PUT',
-    {},
-    cookie,
-  );
-  await runScheduledTasks(context.dependencies);
-  const articles = await context.app.request(
-    `/api/tenants/${tenantSlug}/articles`,
-    { headers: { Cookie: cookie } },
-  );
-  const articleId = (
-    await responseJson<{ items: { id: string }[] }>(articles, 'articles')
-  ).items[0]?.id;
-  if (!articleId) throw new Error('article seed failed');
-  const userId = 'owner-user';
-  const roleId = 'owner-role';
-  seededContent = {
-    cookie,
-    writerId,
-    reviewerId,
-    sourceMaterialId,
-    channelId,
-    seriesId,
-    articleId,
-    userId,
-    roleId,
+    async () => {
+      const context = need(parts.context, 'context');
+      await requestJson(
+        context.app,
+        `/api/tenants/${tenantSlug}/series/${need(parts.seriesId, 'seriesId')}/plan-approval`,
+        'PUT',
+        {},
+        need(parts.cookie, 'cookie'),
+      );
+      await runScheduledTasks(context.dependencies);
+    },
+    async () => {
+      const context = need(parts.context, 'context');
+      const articles = await context.app.request(
+        `/api/tenants/${tenantSlug}/articles`,
+        { headers: { Cookie: need(parts.cookie, 'cookie') } },
+      );
+      parts.articleId = (
+        await responseJson<{ items: { id: string }[] }>(articles, 'articles')
+      ).items[0]?.id;
+      if (!parts.articleId) throw new Error('article seed failed');
+    },
+    async () => {
+      parts.snapshot = await captureDatabaseSnapshot(
+        need(parts.context, 'context').dependencies.database,
+      );
+    },
+  ];
+  const seeded = (): {
+    snapshot: DatabaseSnapshot;
+    content: SeededContent;
+  } => ({
+    snapshot: need(parts.snapshot, 'snapshot'),
+    content: {
+      cookie: need(parts.cookie, 'cookie'),
+      writerId: need(parts.writerId, 'writerId'),
+      reviewerId: need(parts.reviewerId, 'reviewerId'),
+      sourceMaterialId: need(parts.sourceMaterialId, 'sourceMaterialId'),
+      channelId: need(parts.channelId, 'channelId'),
+      seriesId: need(parts.seriesId, 'seriesId'),
+      articleId: need(parts.articleId, 'articleId'),
+      userId: need(parts.userId, 'userId'),
+      roleId: need(parts.roleId, 'roleId'),
+    },
+  });
+  return { preparation: createPreparation(steps), seeded };
+};
+
+const seedPreparation = createSeedPreparation();
+
+async function seedContent() {
+  await completePreparation(seedPreparation.preparation);
+  const seed = seedPreparation.seeded();
+  return {
+    ...(await createTestingApp({ databaseSnapshot: seed.snapshot })),
+    ...seed.content,
   };
-  databaseSnapshot = await captureDatabaseSnapshot(
-    context.dependencies.database,
-  );
-  return { ...context, ...seededContent };
 }
 
 async function seedAdminContent() {
@@ -281,14 +358,19 @@ function installRealFetch(
 ) {
   const failedRequests: { path: string; status: number }[] = [];
   const realFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input), 'https://writer.example.test');
-    const response = await app.request(url.pathname + url.search, {
-      ...init,
-      headers: { ...(init?.headers ?? {}), Cookie: cookie },
-    });
-    if (response.status >= 400 && url.pathname !== '/api/session')
-      failedRequests.push({ path: url.pathname, status: response.status });
-    return response;
+    pendingRequests.count += 1;
+    try {
+      const url = new URL(String(input), 'https://writer.example.test');
+      const response = await app.request(url.pathname + url.search, {
+        ...init,
+        headers: { ...(init?.headers ?? {}), Cookie: cookie },
+      });
+      if (response.status >= 400 && url.pathname !== '/api/session')
+        failedRequests.push({ path: url.pathname, status: response.status });
+      return response;
+    } finally {
+      pendingRequests.count -= 1;
+    }
   };
   window.fetch = realFetch;
   globalThis.fetch = realFetch;
@@ -297,6 +379,7 @@ function installRealFetch(
 
 describe('approved application URLs against the real D1 application', () => {
   let context: Awaited<ReturnType<typeof seedContent>>;
+  registerPreparationHooks(seedPreparation.preparation);
   beforeEach(async () => {
     context = await seedContent();
   });
@@ -316,10 +399,7 @@ describe('approved application URLs against the real D1 application', () => {
       `/${tenantSlug}/articles/:articleId?tab=reviews&delivery-channel=:channelId`,
       'Example Event 2026',
     ],
-    [
-      `/${tenantSlug}/articles/:articleId?tab=deliveries`,
-      'Example Event 2026',
-    ],
+    [`/${tenantSlug}/articles/:articleId?tab=deliveries`, 'Example Event 2026'],
     [`/${tenantSlug}/articles/:articleId/deliveries/new`, '配信'],
     [`/${tenantSlug}/writers`, '展示会ライター'],
     [`/${tenantSlug}/writers/new`, 'ライター'],
@@ -336,10 +416,7 @@ describe('approved application URLs against the real D1 application', () => {
     [`/${tenantSlug}/reviewers/:reviewerId`, '品質レビュアー'],
     [`/${tenantSlug}/source-materials`, 'Example Event 2026'],
     [`/${tenantSlug}/source-materials/new`, '素材'],
-    [
-      `/${tenantSlug}/source-materials/:sourceMaterialId`,
-      'Example Event 2026',
-    ],
+    [`/${tenantSlug}/source-materials/:sourceMaterialId`, 'Example Event 2026'],
     [`/${tenantSlug}/deliveries?view=list`, '配信一覧'],
     [`/${tenantSlug}/deliveries?view=calendar&month=2026-12`, '配信'],
     ['/account', '試験 所有者'],
@@ -387,18 +464,12 @@ describe('approved application URLs against the real D1 application', () => {
       const renderedScreen = within(document.body);
       expect(
         (
-          await renderedScreen.findAllByText(
-            record,
-            { exact: false },
-            {
-              timeout: asyncUtilTimeout,
-            },
+          await waitRendered(() =>
+            renderedScreen.getAllByText(record, { exact: false }),
           )
         ).length,
       ).toBeGreaterThan(0);
-      await waitFor(() => expect(failedRequests).toEqual([]), {
-        timeout: asyncUtilTimeout,
-      });
+      await waitRendered(() => expect(failedRequests).toEqual([]));
     },
   );
 
@@ -414,7 +485,7 @@ describe('approved application URLs against the real D1 application', () => {
     fireEvent.click(
       renderedScreen().getByRole('button', { name: '連載を作成' }),
     );
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const series = await readJson<{ items: { title: string }[] }>(
         context.app,
         `/api/tenants/${tenantSlug}/series`,
@@ -449,9 +520,11 @@ describe('approved application URLs against the real D1 application', () => {
       `/${tenantSlug}/series/${seriesId}?tab=plan`,
     );
     fireEvent.click(
-      await renderedScreen().findByRole('button', { name: '計画を承認' }),
+      await waitRendered(() =>
+        renderedScreen().getByRole('button', { name: '計画を承認' }),
+      ),
     );
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const detail = await readJson<{ series: { planStatus: string } }>(
         context.app,
         `/api/tenants/${tenantSlug}/series/${seriesId}`,
@@ -477,9 +550,11 @@ describe('approved application URLs against the real D1 application', () => {
       `/${tenantSlug}/articles/${context.articleId}?tab=revision&revision=1`,
     );
     fireEvent.click(
-      await renderedScreen().findByRole('button', { name: '承認' }),
+      await waitRendered(() =>
+        renderedScreen().getByRole('button', { name: '承認' }),
+      ),
     );
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const detail = await readJson<{ article: { status: string } }>(
         context.app,
         `/api/tenants/${tenantSlug}/articles/${context.articleId}`,
@@ -506,7 +581,7 @@ describe('approved application URLs against the real D1 application', () => {
     await selectField('デリバリーチャネル', context.channelId);
     await changeField('日時（UTC）', '2026-12-31T12:00');
     fireEvent.click(renderedScreen().getByRole('button', { name: '予約する' }));
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const detail = await readJson<{ deliveries: { status: string }[] }>(
         context.app,
         `/api/tenants/${tenantSlug}/articles/${context.articleId}`,
@@ -526,14 +601,16 @@ describe('approved application URLs against the real D1 application', () => {
       `/${tenantSlug}/articles/${context.articleId}?tab=revision&revision=1`,
     );
     fireEvent.click(
-      await renderedScreen().findByRole('button', { name: '直す' }),
+      await waitRendered(() =>
+        renderedScreen().getByRole('button', { name: '直す' }),
+      ),
     );
     await changeField('題名', '展示会の学びを更新');
     await changeField('本文', '更新した本文');
     fireEvent.click(
       renderedScreen().getByRole('button', { name: '新しい版を保存' }),
     );
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const detail = await readJson<{ revisions: { title: string }[] }>(
         context.app,
         `/api/tenants/${tenantSlug}/articles/${context.articleId}`,
@@ -555,12 +632,16 @@ describe('approved application URLs against the real D1 application', () => {
       `/${tenantSlug}/articles/${context.articleId}?tab=revision&revision=1`,
     );
     fireEvent.click(
-      await renderedScreen().findByRole('button', {
-        name: 'ライターに直させる',
-      }),
+      await waitRendered(() =>
+        renderedScreen().getByRole('button', {
+          name: 'ライターに直させる',
+        }),
+      ),
     );
     expect(
-      await renderedScreen().findByText(/ジョブを作成しました/),
+      await waitRendered(() =>
+        renderedScreen().getByText(/ジョブを作成しました/),
+      ),
     ).toBeInTheDocument();
     await expectNoFailedRequests(failedRequests);
   });
@@ -573,7 +654,7 @@ describe('approved application URLs against the real D1 application', () => {
     await changeField('名前', '追加ライター');
     await changeField('人物像', '展示会を整理する');
     fireEvent.click(renderedScreen().getByRole('button', { name: '作成' }));
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const writers = await readJson<{ items: { name: string }[] }>(
         context.app,
         `/api/tenants/${tenantSlug}/writers`,
@@ -596,7 +677,7 @@ describe('approved application URLs against the real D1 application', () => {
     await changeField('観点', '事実');
     await changeField('点検の指示文', '素材との一致を確認する');
     fireEvent.click(renderedScreen().getByRole('button', { name: '作成' }));
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const reviewers = await readJson<{ items: { name: string }[] }>(
         context.app,
         `/api/tenants/${tenantSlug}/reviewers`,
@@ -623,7 +704,7 @@ describe('approved application URLs against the real D1 application', () => {
     ])
       await changeField(label, value);
     fireEvent.click(renderedScreen().getByRole('button', { name: '作成' }));
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const materials = await readJson<{ items: { title: string }[] }>(
         context.app,
         `/api/tenants/${tenantSlug}/source-materials`,
@@ -646,7 +727,7 @@ describe('approved application URLs against the real D1 application', () => {
     );
     await changeField('名前', '展示会編集者');
     fireEvent.click(renderedScreen().getByRole('button', { name: '作成' }));
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const roles = await readJson<{ items: { name: string }[] }>(
         context.app,
         `/api/tenants/${tenantSlug}/roles`,
@@ -671,7 +752,7 @@ describe('approved application URLs against the real D1 application', () => {
     fireEvent.click(
       renderedScreen().getByRole('button', { name: '招待を送る' }),
     );
-    await waitFor(() =>
+    await waitRendered(() =>
       expect(context.mailSender.sent.length).toBeGreaterThan(0),
     );
     const invitation = context.mailSender.sent.at(-1);
@@ -683,7 +764,7 @@ describe('approved application URLs against the real D1 application', () => {
     fireEvent.click(
       renderedScreen().getByRole('button', { name: '招待を受け入れる' }),
     );
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const users = await readJson<{ items: { email: string }[] }>(
         context.app,
         `/api/tenants/${tenantSlug}/users`,
@@ -705,7 +786,7 @@ describe('approved application URLs against the real D1 application', () => {
     await changeField('名前', '展示会フォローアップ');
     await changeField('読者への説明', '展示会後の読者');
     fireEvent.click(renderedScreen().getByRole('button', { name: '作成' }));
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const channels = await readJson<{ items: { name: string }[] }>(
         context.app,
         `/api/tenants/${tenantSlug}/delivery-channels`,
@@ -728,7 +809,7 @@ describe('approved application URLs against the real D1 application', () => {
     );
     await changeField('認証情報の保存先', 'DELIVERY_TEST_SECRET');
     fireEvent.click(renderedScreen().getByRole('button', { name: '保存' }));
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const detail = await readJson<{ integration: { endpointUrl: string } }>(
         context.app,
         `/api/tenants/${tenantSlug}/delivery-channels/${context.channelId}`,
@@ -756,7 +837,7 @@ describe('approved application URLs against the real D1 application', () => {
     await changeField('名前', '架空制作検証テナント');
     await changeField('識別子', 'example-test-corp');
     fireEvent.click(renderedScreen().getByRole('button', { name: '作成' }));
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const tenants = await readJson<{ items: { slug: string }[] }>(
         adminContext.app,
         '/api/admin/tenants',
@@ -776,7 +857,7 @@ describe('approved application URLs against the real D1 application', () => {
     fireEvent.click(
       renderedScreen().getByRole('button', { name: '再設定メールを送る' }),
     );
-    await waitFor(() =>
+    await waitRendered(() =>
       expect(
         renderedScreen().getByText('再設定メールを送信しました'),
       ).toBeInTheDocument(),
@@ -792,14 +873,16 @@ describe('approved application URLs against the real D1 application', () => {
       context,
       `/${tenantSlug}/series`,
     );
-    await renderedScreen().findByText('展示会の学び');
+    await waitRendered(() => renderedScreen().getByText('展示会の学び'));
     fireEvent.click(
-      await renderedScreen().findByText(initialAccounts.owner.name),
+      await waitRendered(() =>
+        renderedScreen().getByText(initialAccounts.owner.name),
+      ),
     );
     fireEvent.click(
       renderedScreen().getByRole('button', { name: 'ログアウト' }),
     );
-    await waitFor(async () => {
+    await waitRendered(async () => {
       const session = await context.app.request('/api/session', {
         headers: { Cookie: context.cookie },
       });

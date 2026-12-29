@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
+import { beforeAll } from 'vitest';
 import { bootstrapInitialAccounts } from '../adapter/repository/D1InitialAccountBootstrap';
 import { createApp, type AppDependencies } from '../createApp';
 import type { AttemptLimiters } from '../appDependencies';
@@ -11,6 +11,7 @@ import {
   FakeMailSender,
   RecordingHttpClient,
 } from './fakes';
+import { createSqliteD1Database } from './sqliteD1';
 
 export type DatabaseSnapshot = ReadonlyArray<{
   readonly table: string;
@@ -31,13 +32,6 @@ export const initialAccounts = {
   },
 };
 
-const testingMiniflare = new Miniflare(
-  convertV4MiniflareOptions({
-    modules: true,
-    script: 'export default {}',
-    d1Databases: ['DB'],
-  }),
-);
 let testingDatabaseInitialized = false;
 
 async function getDatabaseTableNames(database: D1Database) {
@@ -62,7 +56,7 @@ export async function captureDatabaseSnapshot(
   }));
 }
 
-async function initializeTestingDatabase(database: D1Database) {
+export async function initializeTestingDatabase(database: D1Database) {
   const migrationDirectory = join(process.cwd(), 'migrations');
   let migrationNames: string[];
   try {
@@ -113,6 +107,38 @@ async function restoreDatabaseSnapshot(
   ]);
 }
 
+let testingDatabase: D1Database | undefined;
+let testingBaseSnapshot: DatabaseSnapshot | undefined;
+
+async function getTestingDatabase(): Promise<D1Database> {
+  testingDatabase ??= createSqliteD1Database();
+  return testingDatabase;
+}
+
+async function seedTestingBaseState(
+  database: D1Database,
+): Promise<DatabaseSnapshot> {
+  const tableNames = await getDatabaseTableNames(database);
+  await database.batch(
+    tableNames.map((table) => database.prepare(`DELETE FROM "${table}"`)),
+  );
+  await bootstrapInitialAccounts(database, initialAccounts, new FakeClock());
+  return captureDatabaseSnapshot(database);
+}
+
+beforeAll(async () => {
+  await getTestingDatabase();
+});
+beforeAll(async () => {
+  const database = await getTestingDatabase();
+  if (!testingDatabaseInitialized) await initializeTestingDatabase(database);
+});
+beforeAll(async () => {
+  testingBaseSnapshot ??= await seedTestingBaseState(
+    await getTestingDatabase(),
+  );
+});
+
 function withStatementLog(database: D1Database, log: string[]): D1Database {
   return new Proxy(database, {
     get(target, property) {
@@ -141,31 +167,21 @@ export async function createTestingApp(
 ): Promise<{
   app: ReturnType<typeof createApp>;
   dependencies: AppDependencies;
-  miniflare: Miniflare;
   clock: FakeClock;
   languageModel: FakeLanguageModel;
   mailSender: FakeMailSender;
   httpClient: RecordingHttpClient;
 }> {
   const database = options.statementLog
-    ? withStatementLog(
-        await testingMiniflare.getD1Database('DB'),
-        options.statementLog,
-      )
-    : await testingMiniflare.getD1Database('DB');
-  const wasDatabaseInitialized = testingDatabaseInitialized;
+    ? withStatementLog(await getTestingDatabase(), options.statementLog)
+    : await getTestingDatabase();
   if (!testingDatabaseInitialized) await initializeTestingDatabase(database);
-  if (options.databaseSnapshot) {
-    await restoreDatabaseSnapshot(database, options.databaseSnapshot);
-  } else if (wasDatabaseInitialized) {
-    const tableNames = await getDatabaseTableNames(database);
-    await database.batch(
-      tableNames.map((table) => database.prepare(`DELETE FROM "${table}"`)),
-    );
-  }
+  testingBaseSnapshot ??= await seedTestingBaseState(database);
+  await restoreDatabaseSnapshot(
+    database,
+    options.databaseSnapshot ?? testingBaseSnapshot,
+  );
   const clock = new FakeClock();
-  if (!options.databaseSnapshot)
-    await bootstrapInitialAccounts(database, initialAccounts, clock);
   const reviewScripts = options.reviewSeverities ?? [1];
   const reviewOutputs = Array.isArray(reviewScripts[0])
     ? (reviewScripts as number[][]).map((severities) => ({
@@ -221,7 +237,6 @@ export async function createTestingApp(
   return {
     app: createApp(dependencies),
     dependencies,
-    miniflare: testingMiniflare,
     clock,
     languageModel,
     mailSender,

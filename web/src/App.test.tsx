@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { waitRendered } from './testing/waitRendered';
 import { warmUpScreen } from './testing/warmUpScreen';
 
 const session = (permissions: string[], slug = 'example-corp') => ({
@@ -83,8 +84,9 @@ afterEach(() => {
 describe('Japanese application screens', () => {
   beforeAll(async () => {
     installFetch();
-    await warmUpScreen('/other-tenant/articles', () =>
-      screen.queryByText('記事一覧') !== null,
+    await warmUpScreen(
+      '/other-tenant/articles',
+      () => screen.queryByText('記事一覧') !== null,
     );
   });
 
@@ -94,7 +96,9 @@ describe('Japanese application screens', () => {
 
     render(<App />);
 
-    expect(await screen.findByText('記事一覧')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('記事一覧')),
+    ).toBeInTheDocument();
     const requestPaths = fetchMock.mock.calls.map(
       ([input]) =>
         new URL(String(input), 'https://writer.example.test').pathname,
@@ -121,9 +125,15 @@ describe('Japanese application screens', () => {
     );
     window.history.pushState({}, '', '/example-corp/series');
     render(<App />);
-    expect(await screen.findByText('記事配信')).toBeInTheDocument();
-    expect(await screen.findByText('架空制作株式会社')).toBeInTheDocument();
-    expect(await screen.findByText('Example Event 2026')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('記事配信')),
+    ).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('架空制作株式会社')),
+    ).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('Example Event 2026')),
+    ).toBeInTheDocument();
   });
 
   it('shows exactly the sidebar entities granted by the session permissions', async () => {
@@ -166,14 +176,18 @@ describe('Japanese application screens', () => {
       'ロール',
       'デリバリーチャネル',
     ];
-    const sidebar = (await screen.findAllByRole('complementary')).at(-1);
+    const sidebar = (
+      await waitRendered(() => screen.getAllByRole('complementary'))
+    ).at(-1);
     if (!sidebar) throw new Error('sidebar missing');
     for (const entity of permittedEntities)
       expect(sidebar).toHaveTextContent(entity);
     expect(
-      await screen.findAllByRole('link', {
-        name: /連載|記事|ライター|レビュアー|素材|配信|ユーザー|ロール|デリバリーチャネル/,
-      }),
+      await waitRendered(() =>
+        screen.getAllByRole('link', {
+          name: /連載|記事|ライター|レビュアー|素材|配信|ユーザー|ロール|デリバリーチャネル/,
+        }),
+      ),
     ).toHaveLength(permittedEntities.length);
   });
 });
