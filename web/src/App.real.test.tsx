@@ -138,6 +138,16 @@ async function selectField(label: string, value: string) {
   await waitFor(() => expect(field).toHaveValue(value));
 }
 
+async function waitForSelectedOption(label: string, optionName: string) {
+  const field = await renderedScreen().findByLabelText(label);
+  await waitFor(() => expect(field).toHaveDisplayValue(optionName));
+}
+
+async function waitForCheckedBox(name: RegExp) {
+  const checkbox = await renderedScreen().findByRole('checkbox', { name });
+  await waitFor(() => expect(checkbox).toBeChecked());
+}
+
 async function seedContent() {
   if (databaseSnapshot) {
     return {
@@ -399,6 +409,8 @@ describe('approved application URLs against the real D1 application', () => {
     );
     await changeField('題名', '展示会の次の一手');
     await changeField('目的', '展示会の学びを届ける');
+    await waitForSelectedOption('ライター', '展示会ライター');
+    await waitForCheckedBox(/架空制作メールマガジン/);
     fireEvent.click(
       renderedScreen().getByRole('button', { name: '連載を作成' }),
     );
@@ -654,6 +666,8 @@ describe('approved application URLs against the real D1 application', () => {
       `/${tenantSlug}/users/new`,
     );
     await changeField('メール', 'new-writer@example.test');
+    await waitForSelectedOption('ロール', '記事担当');
+    await waitForCheckedBox(/架空制作メールマガジン/);
     fireEvent.click(
       renderedScreen().getByRole('button', { name: '招待を送る' }),
     );
