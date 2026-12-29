@@ -28,6 +28,20 @@ The Worker binds two rate limiters, `ATTEMPT_PAIR_RATE_LIMITER` and `ATTEMPT_IP_
 - Each `DELIVERY_` secret holds a JSON object of the form `{"host":"<hostname>","token":"<token>"}`.
 - `SELF_SIGNUP_ENABLED` controls public legal documents and recording of consent at self sign-up. It is disabled unless it is set to `true`.
 
+### Self sign-up
+
+With `SELF_SIGNUP_ENABLED` set to `true`, the login screen links to `/signup`. A visitor submits an email address, name, organization name, and password, and agrees to the current versions of the legal documents. The application mails a confirmation link valid for 24 hours. Opening the link creates a tenant with status `unpaid`, its Owner user, and the consent records, and signs the user in. An unpaid tenant shows a payment-required notice on its screens, and its tenant API returns `403` with `tenant_unpaid`. Payment screens are not part of this feature.
+
+While the flag is not `true`, the sign-up and verification endpoints return `404`.
+
+Sign-up requests are limited as follows:
+
+- Same email address: a request within 10 minutes of the previous one, or a sixth request within 24 hours, returns `429` and sends no mail.
+- Same client IP (`CF-Connecting-IP`, or `unknown` when the header is absent): at most 10 stored requests per hour; the 11th returns `429`.
+- Email address that already has an account: the request returns `202` and sends a mail with login and password-reset links. It sends no confirmation link and creates no tenant.
+
+A `429` response states when the visitor may apply again. A confirmation link sent earlier stays valid.
+
 Do not commit secret values. Set them with `wrangler secret` or through the deploy workflow.
 
 ## Deploy
