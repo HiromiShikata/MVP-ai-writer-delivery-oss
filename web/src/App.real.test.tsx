@@ -133,6 +133,18 @@ async function selectField(label: string, value: string) {
   await waitRendered(() => expect(field).toHaveValue(value));
 }
 
+async function waitForSelectedOption(label: string, optionName: string) {
+  const field = await waitRendered(() => renderedScreen().getByLabelText(label));
+  await waitRendered(() => expect(field).toHaveDisplayValue(optionName));
+}
+
+async function waitForCheckedBox(name: RegExp) {
+  const checkbox = await waitRendered(() =>
+    renderedScreen().getByRole('checkbox', { name }),
+  );
+  await waitRendered(() => expect(checkbox).toBeChecked());
+}
+
 type SeededContent = {
   cookie: string;
   writerId: string;
@@ -466,6 +478,8 @@ describe('approved application URLs against the real D1 application', () => {
     );
     await changeField('題名', '展示会の次の一手');
     await changeField('目的', '展示会の学びを届ける');
+    await waitForSelectedOption('ライター', '展示会ライター');
+    await waitForCheckedBox(/架空制作メールマガジン/);
     fireEvent.click(
       renderedScreen().getByRole('button', { name: '連載を作成' }),
     );
@@ -731,6 +745,8 @@ describe('approved application URLs against the real D1 application', () => {
       `/${tenantSlug}/users/new`,
     );
     await changeField('メール', 'new-writer@example.test');
+    await waitForSelectedOption('ロール', '記事担当');
+    await waitForCheckedBox(/架空制作メールマガジン/);
     fireEvent.click(
       renderedScreen().getByRole('button', { name: '招待を送る' }),
     );
