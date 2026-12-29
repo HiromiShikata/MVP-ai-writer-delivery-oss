@@ -46,6 +46,31 @@ const createFakes = (options: { useAdmission?: boolean } = {}) => {
         status: request.status,
       });
     },
+    admitSignupRequest: async (request, windows) => {
+      if (
+        countAfter(
+          windows.repeatRequestedAfter,
+          (row) => row.email === request.email,
+        ) > 0
+      )
+        return 'repeat_interval';
+      if (
+        countAfter(
+          windows.dailyRequestedAfter,
+          (row) => row.email === request.email,
+        ) >= signupRequestDailyLimitPerEmail
+      )
+        return 'daily_limit';
+      if (
+        countAfter(
+          windows.clientRequestedAfter,
+          (row) => row.clientIp === request.clientIp,
+        ) >= signupRequestLimitPerClientIp
+      )
+        return 'client_limit';
+      await signupRequestRepository.saveSignupRequest(request);
+      return 'admitted';
+    },
     findPendingSignupRequestByTokenHash: async () => null,
     countSignupRequestsByEmailRequestedAfter: async (email, requestedAfter) =>
       countAfter(requestedAfter, (row) => row.email === email),
@@ -59,28 +84,6 @@ const createFakes = (options: { useAdmission?: boolean } = {}) => {
     },
   };
   if (options.useAdmission) {
-    signupRequestRepository.admitSignupRequest = async (request, windows) => {
-      if (
-        countAfter(windows.repeatRequestedAfter, (row) =>
-          row.email === request.email,
-        ) > 0
-      )
-        return 'repeat_interval';
-      if (
-        countAfter(windows.dailyRequestedAfter, (row) =>
-          row.email === request.email,
-        ) >= signupRequestDailyLimitPerEmail
-      )
-        return 'daily_limit';
-      if (
-        countAfter(windows.clientRequestedAfter, (row) =>
-          row.clientIp === request.clientIp,
-        ) >= signupRequestLimitPerClientIp
-      )
-        return 'client_limit';
-      await signupRequestRepository.saveSignupRequest(request);
-      return 'admitted';
-    };
     signupRequestRepository.findEarliestSignupRequestRequestedAfter = async (
       email,
       requestedAfter,
@@ -288,7 +291,11 @@ describe('requestSignup limits per email address', () => {
 
   it('returns when the earliest request leaves the daily window on the admission path', async () => {
     const fakes = createFakes({ useAdmission: true });
-    for (let requestIndex = 0; requestIndex < signupRequestDailyLimitPerEmail; requestIndex += 1) {
+    for (
+      let requestIndex = 0;
+      requestIndex < signupRequestDailyLimitPerEmail;
+      requestIndex += 1
+    ) {
       if (requestIndex > 0) fakes.advanceMinutes(11);
       await requestSignup(
         fakes.deps,

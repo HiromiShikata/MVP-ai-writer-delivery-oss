@@ -95,60 +95,23 @@ export const parseSignupRequestInput = (
   };
 };
 
-const countSignupRequestsSince = (
-  repository: SignupRequestRepository,
-  email: string,
-  windowMilliseconds: number,
-  now: Date,
-): Promise<number> =>
-  repository.countSignupRequestsByEmailRequestedAfter(
-    email,
-    new Date(now.getTime() - windowMilliseconds).toISOString(),
-  );
-
 const saveSignupRequestWithAdmission = async (
   repository: SignupRequestRepository,
   request: SignupRequest,
   now: Date,
 ): Promise<RequestSignupRateLimitReason | null> => {
-  if (repository.admitSignupRequest) {
-    const result = await repository.admitSignupRequest(request, {
-      repeatRequestedAfter: new Date(
-        now.getTime() - signupRequestRepeatIntervalMilliseconds,
-      ).toISOString(),
-      dailyRequestedAfter: new Date(
-        now.getTime() - signupRequestDailyLimitWindowMilliseconds,
-      ).toISOString(),
-      clientRequestedAfter: new Date(
-        now.getTime() - signupLimitWindowMilliseconds,
-      ).toISOString(),
-    });
-    return result === 'admitted' ? null : result;
-  }
-
-  const repeatCount = await countSignupRequestsSince(
-    repository,
-    request.email,
-    signupRequestRepeatIntervalMilliseconds,
-    now,
-  );
-  if (repeatCount > 0) return 'repeat_interval';
-  const dailyCount = await countSignupRequestsSince(
-    repository,
-    request.email,
-    signupRequestDailyLimitWindowMilliseconds,
-    now,
-  );
-  if (dailyCount >= signupRequestDailyLimitPerEmail) return 'daily_limit';
-  const clientRequestCount =
-    await repository.countSignupRequestsByClientIpRequestedAfter(
-      request.clientIp,
-      new Date(now.getTime() - signupLimitWindowMilliseconds).toISOString(),
-    );
-  if (clientRequestCount >= signupRequestLimitPerClientIp)
-    return 'client_limit';
-  await repository.saveSignupRequest(request);
-  return null;
+  const result = await repository.admitSignupRequest(request, {
+    repeatRequestedAfter: new Date(
+      now.getTime() - signupRequestRepeatIntervalMilliseconds,
+    ).toISOString(),
+    dailyRequestedAfter: new Date(
+      now.getTime() - signupRequestDailyLimitWindowMilliseconds,
+    ).toISOString(),
+    clientRequestedAfter: new Date(
+      now.getTime() - signupLimitWindowMilliseconds,
+    ).toISOString(),
+  });
+  return result === 'admitted' ? null : result;
 };
 
 const rateLimitedResult = async (

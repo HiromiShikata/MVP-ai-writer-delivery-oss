@@ -32,7 +32,7 @@ export type SignupRequestAdmissionWindows = {
 
 export type SignupRequestRepository = {
   saveSignupRequest(request: SignupRequest): Promise<void>;
-  admitSignupRequest?: (
+  admitSignupRequest: (
     request: SignupRequest,
     windows: SignupRequestAdmissionWindows,
   ) => Promise<SignupRequestAdmissionResult>;
