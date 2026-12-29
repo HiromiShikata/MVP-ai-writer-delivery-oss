@@ -71,7 +71,7 @@ export const verifySignupRequest = async (
   const ownerRoleId = deps.createId();
   const sessionToken = deps.createId();
   const tenantSlug = tenantSlugFromId(tenantId);
-  await deps.signupRequestRepository.saveSignupVerification({
+  const saved = await deps.signupRequestRepository.saveSignupVerification({
     verifiedAt: now.toISOString(),
     tokenHash: request.tokenHash,
     tenant: {
@@ -103,5 +103,6 @@ export const verifySignupRequest = async (
       ).toISOString(),
     },
   });
+  if (saved === 'already_verified') return { kind: 'invalid_token' };
   return { kind: 'verified', tenantSlug, sessionToken };
 };

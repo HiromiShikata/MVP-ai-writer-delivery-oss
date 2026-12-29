@@ -19,6 +19,8 @@ export type SignupVerificationRecords = {
   session: { token: string; userId: string; expiresAt: string };
 };
 
+export type SaveSignupVerificationResult = 'saved' | 'already_verified';
+
 export type SignupRequestRepository = {
   saveSignupRequest(request: SignupRequest): Promise<void>;
   findPendingSignupRequestByTokenHash(
@@ -33,5 +35,7 @@ export type SignupRequestRepository = {
     requestedAfter: string,
   ): Promise<number>;
   isEmailRegistered(email: string): Promise<boolean>;
-  saveSignupVerification(records: SignupVerificationRecords): Promise<void>;
+  saveSignupVerification(
+    records: SignupVerificationRecords,
+  ): Promise<SaveSignupVerificationResult>;
 };

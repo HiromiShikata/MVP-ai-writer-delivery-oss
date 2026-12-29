@@ -4,6 +4,7 @@ import type {
   SignupRequestStatus,
 } from '../../domain/entity/SignupRequest';
 import type {
+  SaveSignupVerificationResult,
   SignupRequestRepository,
   SignupVerificationRecords,
 } from '../../domain/usecase/adapter-interface/repository/SignupRequestRepository';
@@ -120,9 +121,9 @@ export class D1SignupRequestRepository implements SignupRequestRepository {
 
   public async saveSignupVerification(
     records: SignupVerificationRecords,
-  ): Promise<void> {
+  ): Promise<SaveSignupVerificationResult> {
     const { tenant, ownerRole, user, userRole, session } = records;
-    await this.database.batch([
+    const statements = [
       this.database
         .prepare(
           "UPDATE signup_requests SET status='verified', verified_at=? WHERE token_hash=?",
@@ -168,6 +169,17 @@ export class D1SignupRequestRepository implements SignupRequestRepository {
           'INSERT INTO sessions (token,user_id,expires_at) VALUES (?,?,?)',
         )
         .bind(session.token, session.userId, session.expiresAt),
-    ]);
+    ];
+    try {
+      await this.database.batch(statements);
+    } catch (error) {
+      const row = await this.database
+        .prepare('SELECT status FROM signup_requests WHERE token_hash=?')
+        .bind(records.tokenHash)
+        .first<{ status: SignupRequestStatus }>();
+      if (row?.status === 'verified') return 'already_verified';
+      throw error;
+    }
+    return 'saved';
   }
 }
