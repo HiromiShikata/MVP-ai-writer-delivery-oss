@@ -255,7 +255,7 @@ describe('CSV bulk registration', () => {
     expect(after?.count).toBe(before?.count);
   });
 
-  it('registers the valid user rows, skips the error row, and replaces the existing role and channels', async () => {
+  it('rejects a row that would demote the last owner and registers the other valid rows', async () => {
     const context = await createCsvTestingApp({
       databaseSnapshot: tenantFixture.snapshot,
     });
@@ -264,7 +264,19 @@ describe('CSV bulk registration', () => {
       initialAccounts.owner.email,
       initialAccounts.owner.password,
     );
-    const roleId = tenantFixture.roleId;
+    const database = context.dependencies.database;
+    const ownerId = (
+      await database
+        .prepare('SELECT id FROM users WHERE email=?')
+        .bind(initialAccounts.owner.email)
+        .first<{ id: string }>()
+    )?.id;
+    const rolesBefore = await database
+      .prepare(
+        'SELECT role_id FROM user_roles WHERE user_id=? ORDER BY role_id',
+      )
+      .bind(ownerId)
+      .all<{ role_id: string }>();
     expect(tenantFixture.channelStatus).toBe(201);
     const response = await jsonRequest(
       context.app,
@@ -283,34 +295,64 @@ describe('CSV bulk registration', () => {
     expect(body).toMatchObject({
       committed: true,
       createdCount: 1,
-      updatedCount: 1,
-      errorCount: 1,
+      updatedCount: 0,
+      errorCount: 2,
     });
-    const database = context.dependencies.database;
     const invitation = await database
       .prepare('SELECT role_id FROM invitations WHERE email=?')
       .bind('new-member@example.test')
       .first<{ role_id: string }>();
-    expect(invitation?.role_id).toBe(roleId);
-    const owner = await database
-      .prepare('SELECT id FROM users WHERE email=?')
-      .bind(initialAccounts.owner.email)
-      .first<{ id: string }>();
-    const roles = await database
-      .prepare('SELECT role_id FROM user_roles WHERE user_id=?')
-      .bind(owner?.id)
+    expect(invitation?.role_id).toBe(tenantFixture.roleId);
+    const rolesAfter = await database
+      .prepare(
+        'SELECT role_id FROM user_roles WHERE user_id=? ORDER BY role_id',
+      )
+      .bind(ownerId)
       .all<{ role_id: string }>();
-    expect(roles.results.map((row) => row.role_id)).toEqual([roleId]);
-    const channels = await database
-      .prepare('SELECT channel_id FROM user_channels WHERE user_id=?')
-      .bind(owner?.id)
-      .all();
-    expect(channels.results).toEqual([]);
+    expect(rolesAfter.results).toEqual(rolesBefore.results);
     const invalid = await database
       .prepare('SELECT COUNT(*) AS count FROM invitations WHERE email=?')
       .bind('not-an-email')
       .first<{ count: number }>();
     expect(invalid?.count).toBe(0);
+  });
+
+  it('replaces the existing channels of the owner who keeps the owner role', async () => {
+    const context = await createCsvTestingApp({
+      databaseSnapshot: tenantFixture.snapshot,
+    });
+    const cookie = await signIn(
+      context.app,
+      initialAccounts.owner.email,
+      initialAccounts.owner.password,
+    );
+    const ownerCsv = [
+      'email,role,delivery_channels',
+      `${initialAccounts.owner.email},Owner,架空制作メールマガジン`,
+    ].join('\n');
+    const response = await jsonRequest(
+      context.app,
+      '/api/tenants/example-corp/users/csv-import',
+      'POST',
+      { csvText: ownerCsv, commit: true },
+      cookie,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      committed: true,
+      updatedCount: 1,
+      errorCount: 0,
+    });
+    const database = context.dependencies.database;
+    const owner = await database
+      .prepare('SELECT id FROM users WHERE email=?')
+      .bind(initialAccounts.owner.email)
+      .first<{ id: string }>();
+    const channels = await database
+      .prepare('SELECT channel_id FROM user_channels WHERE user_id=?')
+      .bind(owner?.id)
+      .all<{ channel_id: string }>();
+    expect(channels.results).toHaveLength(1);
   });
 
   it('rejects a user CSV whose header is not the expected one', async () => {

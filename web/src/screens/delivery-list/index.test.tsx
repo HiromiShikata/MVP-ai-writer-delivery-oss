@@ -87,7 +87,7 @@ afterEach(() => {
 });
 
 describe('delivery list cancel action', () => {
-  it('shows the 取り消し action only in the menu of scheduled rows when the flag is on', async () => {
+  it('shows the 取り消し action in the menu of scheduled and held rows when the flag is on', async () => {
     installFetch();
     window.history.pushState({}, '', '/example-corp/deliveries');
     render(<App />);
@@ -113,7 +113,8 @@ describe('delivery list cancel action', () => {
     expect(results).toEqual(
       deliveryRows.map((row) => ({
         status: row.status,
-        cancelActionShown: row.status === 'scheduled',
+        cancelActionShown:
+          row.status === 'scheduled' || row.status === 'onHold',
       })),
     );
   });

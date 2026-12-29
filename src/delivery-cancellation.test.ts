@@ -167,7 +167,7 @@ const cancellationCases = [
   { status: 'sent', outcome: 409, storedAfter: 'sent' },
   { status: 'sending', outcome: 409, storedAfter: 'sending' },
   { status: 'failed', outcome: 409, storedAfter: 'failed' },
-  { status: 'onHold', outcome: 409, storedAfter: 'onHold' },
+  { status: 'onHold', outcome: 'success', storedAfter: 'canceled' },
 ] as const;
 
 const cancellationFixture = prepareFixture(async (database) => {

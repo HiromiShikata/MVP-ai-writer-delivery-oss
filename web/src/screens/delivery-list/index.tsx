@@ -104,7 +104,8 @@ export default function DeliveryList(): JSX.Element {
                 deliveryStatusLabel(delivery.status),
                 ...(featureFlags.webOperationMenusEnabled
                   ? [
-                      delivery.status === 'scheduled' ? (
+                      delivery.status === 'scheduled' ||
+                      delivery.status === 'onHold' ? (
                         <DropdownMenu
                           key={delivery.deliveryId}
                           label="⋯"

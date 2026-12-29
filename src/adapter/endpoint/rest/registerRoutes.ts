@@ -933,7 +933,7 @@ export function registerRestRoutes(
     if (decision === 'cancel') {
       const result = await db
         .prepare(
-          'UPDATE deliveries SET status="canceled" WHERE id=? AND status="scheduled"',
+          'UPDATE deliveries SET status="canceled" WHERE id=? AND status IN ("scheduled","onHold")',
         )
         .bind(delivery.id)
         .run();
@@ -1553,6 +1553,35 @@ export function registerRestRoutes(
             );
           } else if (row.outcome.kind === 'update') {
             const { userId, roleId, deliveryChannelIds } = row.outcome;
+            const ownerRoleId = (
+              await one(
+                db,
+                'SELECT id FROM roles WHERE fixed=1 AND tenant_id=?',
+                tenantId,
+              )
+            )?.id;
+            if (ownerRoleId !== undefined && roleId !== String(ownerRoleId)) {
+              const heldOwner = await one(
+                db,
+                'SELECT user_id FROM user_roles WHERE user_id=? AND role_id=? AND status="active"',
+                userId,
+                ownerRoleId,
+              );
+              const otherOwner = await one(
+                db,
+                'SELECT user_id FROM user_roles WHERE role_id=? AND status="active" AND user_id<>?',
+                ownerRoleId,
+                userId,
+              );
+              if (heldOwner && !otherOwner) {
+                row.outcome = {
+                  kind: 'error',
+                  message:
+                    'このユーザーは最後のオーナーのため、オーナー以外のロールに変更できません',
+                };
+                continue;
+              }
+            }
             await db.batch([
               db
                 .prepare(
