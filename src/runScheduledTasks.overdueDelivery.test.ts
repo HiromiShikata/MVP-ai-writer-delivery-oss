@@ -423,4 +423,36 @@ describe('overdue scheduled deliveries', () => {
     expect(futureReschedule.status).toBe(201);
     expect(await deliveryStatus(context, deliveryId)).toBe('scheduled');
   });
+
+  it('lists a late approved delivery as onHold in the delivery list until it is rescheduled', async () => {
+    const context = await createApprovedArticleContext({
+      reviewSeverities: [1],
+    });
+    expectSuccess(
+      await saveIntegration(context, {
+        mode: 'push',
+        endpointUrl: 'https://delivery.example.test/articles',
+        credentialReference: null,
+      }),
+    );
+    const deliveryId = (
+      await (await scheduleDelivery(context, '2026-12-24T00:00:00.000Z')).json()
+    ).id as string;
+
+    context.clock.advance(61);
+    await runScheduledTasks(context.dependencies);
+
+    expect(context.httpClient.requests).toEqual([]);
+    const response = await context.app.request(
+      '/api/tenants/example-corp/deliveries',
+      { headers: { Cookie: context.cookie } },
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      items: { deliveryId: string; status: string }[];
+    };
+    expect(
+      body.items.find((item) => item.deliveryId === deliveryId)?.status,
+    ).toBe('onHold');
+  });
 });
