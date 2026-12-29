@@ -203,5 +203,14 @@ describe('a missing attempt limit binding', () => {
     expect(await response.json()).toMatchObject({
       error: { code: 'attempt_limit_unavailable' },
     });
+    const reports = await context.dependencies.database
+      .prepare('SELECT source, summary FROM operator_error_reports')
+      .all<{ source: string; summary: string }>();
+    expect(reports.results).toEqual([
+      {
+        source: 'http-request',
+        summary: 'Attempt limit binding is not configured',
+      },
+    ]);
   });
 });
