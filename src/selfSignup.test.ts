@@ -542,6 +542,29 @@ describe('single use, expiry, and unknown tokens', () => {
     expect(await consentCount(context)).toBe(consentsAfterFirst);
   });
 
+  it('answers the second of two simultaneous verifications of one link as a used link and creates one account', async () => {
+    const { context, token } = await requestSignupFlow();
+    const tenantsBefore = await tenantCount(context);
+    const usersBefore = await userCount(context);
+
+    const responses = await Promise.all([
+      verifyWithToken(context.app, token),
+      verifyWithToken(context.app, token),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([
+      201, 400,
+    ]);
+    const usedResponse = responses.find((response) => response.status === 400);
+    expect(await usedResponse?.json()).toEqual(
+      expect.objectContaining({
+        error: expect.objectContaining({ code: 'invalidToken' }),
+      }),
+    );
+    expect(await tenantCount(context)).toBe(tenantsBefore + 1);
+    expect(await userCount(context)).toBe(usersBefore + 1);
+  });
+
   it.each([
     {
       name: 'the token is used more than 24 hours after the request',
