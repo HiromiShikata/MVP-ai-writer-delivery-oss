@@ -68,8 +68,9 @@ afterEach(() => {
 describe('source material detail screen', () => {
   beforeAll(async () => {
     installFetch(new Response(null, { status: 204 }));
-    await warmUpScreen('/example-corp/source-materials/material-1', () =>
-      screen.queryByText(material.body) !== null,
+    await warmUpScreen(
+      '/example-corp/source-materials/material-1',
+      () => screen.queryByText(material.body) !== null,
     );
   });
 

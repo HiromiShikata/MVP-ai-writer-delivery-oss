@@ -173,10 +173,7 @@ export async function createTestingApp(
   httpClient: RecordingHttpClient;
 }> {
   const database = options.statementLog
-    ? withStatementLog(
-        await getTestingDatabase(),
-        options.statementLog,
-      )
+    ? withStatementLog(await getTestingDatabase(), options.statementLog)
     : await getTestingDatabase();
   if (!testingDatabaseInitialized) await initializeTestingDatabase(database);
   testingBaseSnapshot ??= await seedTestingBaseState(database);

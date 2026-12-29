@@ -134,7 +134,9 @@ async function selectField(label: string, value: string) {
 }
 
 async function waitForSelectedOption(label: string, optionName: string) {
-  const field = await waitRendered(() => renderedScreen().getByLabelText(label));
+  const field = await waitRendered(() =>
+    renderedScreen().getByLabelText(label),
+  );
   await waitRendered(() => expect(field).toHaveDisplayValue(optionName));
 }
 

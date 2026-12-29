@@ -84,8 +84,9 @@ afterEach(() => {
 describe('Japanese application screens', () => {
   beforeAll(async () => {
     installFetch();
-    await warmUpScreen('/other-tenant/articles', () =>
-      screen.queryByText('記事一覧') !== null,
+    await warmUpScreen(
+      '/other-tenant/articles',
+      () => screen.queryByText('記事一覧') !== null,
     );
   });
 

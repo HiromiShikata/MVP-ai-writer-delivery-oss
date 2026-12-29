@@ -39,7 +39,13 @@ const observe = async (database: D1Database): Promise<Observation[]> => {
       .prepare(
         'INSERT INTO deliveries (id,article_id,channel_id,scheduled_at,status) VALUES (?,?,?,?,?)',
       )
-      .bind(id, articleId, 'channel-1', '2026-12-24T00:00:00.000Z', 'scheduled');
+      .bind(
+        id,
+        articleId,
+        'channel-1',
+        '2026-12-24T00:00:00.000Z',
+        'scheduled',
+      );
 
   await attempt('insert a tenant with a Japanese name', () =>
     insertTenant('t1', '架空制作株式会社', 'example-corp').then(
@@ -118,7 +124,9 @@ const observe = async (database: D1Database): Promise<Observation[]> => {
   );
   await attempt('select with all() returns the rows', () =>
     database
-      .prepare('SELECT id,status FROM deliveries WHERE article_id=? ORDER BY id')
+      .prepare(
+        'SELECT id,status FROM deliveries WHERE article_id=? ORDER BY id',
+      )
       .bind('article-1')
       .all()
       .then((result) => result.results),

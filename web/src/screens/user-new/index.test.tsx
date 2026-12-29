@@ -59,9 +59,11 @@ describe('user invitation screen', () => {
       { id: 'editor', name: '編集者', fixed: false },
       { id: 'reviewer', name: 'レビュアー', fixed: false },
     ]);
-    await warmUpScreen('/example-corp/users/new', () =>
-      screen.queryByRole('option', { name: '編集者' }) !== null &&
-      screen.queryByRole('combobox', { name: 'ロール' }) !== null,
+    await warmUpScreen(
+      '/example-corp/users/new',
+      () =>
+        screen.queryByRole('option', { name: '編集者' }) !== null &&
+        screen.queryByRole('combobox', { name: 'ロール' }) !== null,
     );
   });
 

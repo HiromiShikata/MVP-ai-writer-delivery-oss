@@ -69,9 +69,11 @@ class SqliteStatement {
       if (statement.columns().length > 0) {
         const rows = statement.all(...params).map(plainRow) as T[];
         const changes = /\breturning\b/i.test(this.sql)
-          ? (this.connection.prepare('SELECT changes() AS changes').get() as {
-              changes: number;
-            }).changes
+          ? (
+              this.connection.prepare('SELECT changes() AS changes').get() as {
+                changes: number;
+              }
+            ).changes
           : 0;
         return resultOf(rows, changes);
       }
@@ -140,9 +142,7 @@ export class SqliteD1Database {
       return Promise.reject(d1Error(error));
     }
     try {
-      const results = statements.map((statement) =>
-        statement.executeSync<T>(),
-      );
+      const results = statements.map((statement) => statement.executeSync<T>());
       this.connection.exec('COMMIT');
       return Promise.resolve(results);
     } catch (error) {

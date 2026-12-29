@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { runScheduledTasks } from './runScheduledTasks';
 import { createTestingApp, initialAccounts, signIn } from './testing/app';
-import { createPreparation, registerPreparationHooks } from './testing/preparation';
+import {
+  createPreparation,
+  registerPreparationHooks,
+} from './testing/preparation';
 
 const requestJson = (
   app: ReturnType<typeof import('./createApp').createApp>,
