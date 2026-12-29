@@ -22,7 +22,7 @@ type StoredRow = {
   status: SignupRequest['status'];
 };
 
-const createFakes = () => {
+const createFakes = (options: { useAdmission?: boolean } = {}) => {
   let nowMilliseconds = Date.parse(startIso);
   let tokenCount = 0;
   const rows: StoredRow[] = [];
@@ -58,6 +58,46 @@ const createFakes = () => {
       throw new Error('not used by the request use case');
     },
   };
+  if (options.useAdmission) {
+    signupRequestRepository.admitSignupRequest = async (request, windows) => {
+      if (
+        countAfter(windows.repeatRequestedAfter, (row) =>
+          row.email === request.email,
+        ) > 0
+      )
+        return 'repeat_interval';
+      if (
+        countAfter(windows.dailyRequestedAfter, (row) =>
+          row.email === request.email,
+        ) >= signupRequestDailyLimitPerEmail
+      )
+        return 'daily_limit';
+      if (
+        countAfter(windows.clientRequestedAfter, (row) =>
+          row.clientIp === request.clientIp,
+        ) >= signupRequestLimitPerClientIp
+      )
+        return 'client_limit';
+      await signupRequestRepository.saveSignupRequest(request);
+      return 'admitted';
+    };
+    signupRequestRepository.findEarliestSignupRequestRequestedAfter = async (
+      email,
+      requestedAfter,
+    ) => {
+      const earliest = rows
+        .filter(
+          (row) =>
+            row.email === email &&
+            Date.parse(row.requestedAt) > Date.parse(requestedAfter),
+        )
+        .sort(
+          (left, right) =>
+            Date.parse(left.requestedAt) - Date.parse(right.requestedAt),
+        )[0];
+      return earliest?.requestedAt ?? null;
+    };
+  }
   const legalDocumentRepository: LegalDocumentRepository = {
     listByKind: async (kind): Promise<LegalDocument[]> => [
       {
@@ -245,6 +285,29 @@ describe('requestSignup limits per email address', () => {
       expect(fakes.rows).toHaveLength(expectedMailCount);
     },
   );
+
+  it('returns when the earliest request leaves the daily window on the admission path', async () => {
+    const fakes = createFakes({ useAdmission: true });
+    for (let requestIndex = 0; requestIndex < signupRequestDailyLimitPerEmail; requestIndex += 1) {
+      if (requestIndex > 0) fakes.advanceMinutes(11);
+      await requestSignup(
+        fakes.deps,
+        commandFrom('applicant@example.test', `10.2.0.${requestIndex + 1}`),
+      );
+    }
+    fakes.advanceMinutes(11);
+
+    const result = await requestSignup(
+      fakes.deps,
+      commandFrom('applicant@example.test', '10.2.0.6'),
+    );
+
+    expect(result).toEqual({
+      kind: 'rate_limited',
+      reason: 'daily_limit',
+      dailyLimitRetryAt: '2026-12-25T00:00:00.000Z',
+    });
+  });
 });
 
 describe('requestSignup for an address already registered', () => {
