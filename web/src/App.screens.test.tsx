@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { waitRendered } from './testing/waitRendered';
 
 const tenant = {
   id: 'tenant-1',
@@ -263,7 +264,11 @@ describe('application route screens', () => {
       window.history.pushState({}, '', path);
       render(<App />);
       expect(
-        (await screen.findAllByText(heading, { exact: false })).length,
+        (
+          await waitRendered(() =>
+            screen.getAllByText(heading, { exact: false }),
+          )
+        ).length,
       ).toBeGreaterThan(0);
     },
   );

@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { waitRendered } from './testing/waitRendered';
 
 const permissions = [
   'userManagement',
@@ -91,7 +92,7 @@ describe('tenant-scoped user screens', () => {
     );
     window.history.pushState({}, '', '/example-corp/users/new');
     render(<App />);
-    const email = await screen.findByLabelText('メール');
+    const email = await waitRendered(() => screen.getByLabelText('メール'));
     await userEvent.type(email, 'member@example-corp.invalid');
     expect(
       screen.queryByRole('option', { name: '編集者' }),
@@ -152,7 +153,7 @@ describe('tenant-scoped user screens', () => {
     );
     window.history.pushState({}, '', '/example-corp/users/mvp-member');
     render(<App />);
-    await screen.findByText('member@example-corp.invalid');
+    await waitRendered(() => screen.getByText('member@example-corp.invalid'));
     await userEvent.selectOptions(
       screen.getAllByRole('combobox')[0],
       'role-owner',
@@ -198,7 +199,7 @@ describe('tenant-scoped user screens', () => {
     );
     window.history.pushState({}, '', '/example-corp/users/mvp-member');
     render(<App />);
-    await screen.findByText('member@example-corp.invalid');
+    await waitRendered(() => screen.getByText('member@example-corp.invalid'));
     await userEvent.click(screen.getByRole('button', { name: '保存' }));
     const update = calls.find(
       ([path, init]) =>
@@ -214,7 +215,7 @@ describe('tenant-scoped user screens', () => {
     installFetch({}, calls);
     window.history.pushState({}, '', '/second/series');
     render(<App />);
-    await screen.findByText('架空制作株式会社 検証');
+    await waitRendered(() => screen.getByText('架空制作株式会社 検証'));
     Object.defineProperty(window, 'location', {
       configurable: true,
       value: {
@@ -234,7 +235,9 @@ describe('tenant-scoped user screens', () => {
     installFetch({}, calls);
     window.history.pushState({}, '', '/account?tenant=second');
     render(<App />);
-    expect(await screen.findByText('Owner')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('Owner')),
+    ).toBeInTheDocument();
     expect(screen.getByText('架空制作株式会社 検証')).toBeInTheDocument();
     expect(
       within(screen.getByRole('complementary')).getByRole('link', {

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runScheduledTasks } from './runScheduledTasks';
 import { createTestingApp, initialAccounts, signIn } from './testing/app';
+import { createArticlePreparation } from './testing/articlePreparation';
+import {
+  completePreparation,
+  registerPreparationHooks,
+} from './testing/preparation';
 import {
   deliveryPullResponseSchema,
   errorResponseSchema,
@@ -26,8 +31,10 @@ const requestJson = async (
     },
     body: JSON.stringify(body),
   });
-const expectSuccess = (response: Response) =>
+const expectSuccess = (response: Response) => {
   expect(response.status).toBeGreaterThanOrEqual(200);
+  expect(response.status).toBeLessThan(300);
+};
 const expectError = async (response: Response, status: number) => {
   expect(response.status).toBe(status);
   errorResponseSchema.parse(await response.json());
@@ -41,98 +48,85 @@ const invitationTokenFromUrl = (invitationUrl: string) => {
   return token;
 };
 
+const articlePreparations = new Map<
+  string,
+  ReturnType<typeof createArticlePreparation>
+>();
+
+const articlePreparationFor = (
+  options: Parameters<typeof createTestingApp>[0] = {},
+  articleOptions: { readerDescription?: string } = {},
+) => {
+  const setupOptions = {
+    reviewSeverities: options.reviewSeverities ?? [1],
+    articleDeliveryEnabled: options.articleDeliveryEnabled,
+    selfSignupEnabled: options.selfSignupEnabled,
+  };
+  const key = JSON.stringify([setupOptions, articleOptions]);
+  let entry = articlePreparations.get(key);
+  if (!entry) {
+    entry = createArticlePreparation(setupOptions, articleOptions);
+    articlePreparations.set(key, entry);
+  }
+  return entry;
+};
+
 async function createArticleContext(
   options: Parameters<typeof createTestingApp>[0] = {},
-  articleOptions: {
-    readerDescription?: string;
-  } = {},
+  articleOptions: { readerDescription?: string } = {},
 ) {
-  const context = await createTestingApp(options);
-  const cookie = await signIn(
-    context.app,
-    initialAccounts.owner.email,
-    initialAccounts.owner.password,
-  );
-  const writer = await requestJson(
-    context.app,
-    '/api/tenants/example-corp/writers',
-    'POST',
-    { name: '試験 ライター', persona: '展示会を取材する' },
-    cookie,
-  );
-  const reviewer = await requestJson(
-    context.app,
-    '/api/tenants/example-corp/reviewers',
-    'POST',
-    { name: '試験 レビュアー', viewpoint: '読者', instruction: '厳密に確認' },
-    cookie,
-  );
-  const material = await requestJson(
-    context.app,
-    '/api/tenants/example-corp/source-materials',
-    'POST',
-    {
-      kind: 'exhibition',
-      title: 'Example Event 2026',
-      source: '試験資料',
-      body: 'Example article body',
-    },
-    cookie,
-  );
-  const channel = await requestJson(
-    context.app,
-    '/api/tenants/example-corp/delivery-channels',
-    'POST',
-    {
-      name: '展示会配信',
-      readerDescription: articleOptions.readerDescription ?? '展示会読者',
-    },
-    cookie,
-  );
-  const writerId = (await writer.json()).id as string;
-  const channelId = (await channel.json()).id as string;
-  const series = await requestJson(
-    context.app,
-    '/api/tenants/example-corp/series',
-    'POST',
-    {
-      writerId,
-      title: '展示会レポート',
-      purpose: '価値を伝える',
-      articleCount: 1,
-      deliveryChannelIds: [channelId],
-    },
-    cookie,
-  );
-  expect(
-    [
-      writer.status,
-      reviewer.status,
-      material.status,
-      channel.status,
-      series.status,
-    ].every((status) => status >= 200 && status < 300),
-  ).toBe(true);
-  const seriesId = (await series.json()).id as string;
-  await runScheduledTasks(context.dependencies);
-  const planApproval = await requestJson(
-    context.app,
-    `/api/tenants/example-corp/series/${seriesId}/plan-approval`,
-    'PUT',
-    {},
-    cookie,
-  );
-  expectSuccess(planApproval);
-  await runScheduledTasks(context.dependencies);
-  const articles = await context.app.request(
-    '/api/tenants/example-corp/articles',
-    { headers: { Cookie: cookie } },
-  );
-  const articleId = (await articles.json()).items[0].id as string;
-  return { ...context, cookie, channelId, seriesId, articleId };
+  const entry = articlePreparationFor(options, articleOptions);
+  await completePreparation(entry.preparation);
+  const article = entry.prepared();
+  const context = await createTestingApp({
+    ...options,
+    databaseSnapshot: article.snapshot,
+  });
+  return {
+    ...context,
+    cookie: article.cookie,
+    channelId: article.channelId,
+    seriesId: article.seriesId,
+    articleId: article.articleId,
+  };
 }
 
+const planPreparation = createArticlePreparation({ reviewSeverities: [1] });
+const readerPreparation = createArticlePreparation(
+  { reviewSeverities: [1] },
+  { readerDescription: '展示会読者（本文は350字以内）' },
+);
+const channelPreparation = createArticlePreparation({ reviewSeverities: [1] });
+
+const scratchArticle = async (
+  entry: ReturnType<typeof createArticlePreparation>,
+) => {
+  await completePreparation(entry.preparation);
+  const article = entry.prepared();
+  await createTestingApp({ databaseSnapshot: article.snapshot });
+  return {
+    ...article.context,
+    cookie: article.cookie,
+    channelId: article.channelId,
+    seriesId: article.seriesId,
+    articleId: article.articleId,
+  };
+};
+
 describe('REST contract on a real D1 application', () => {
+  registerPreparationHooks(
+    articlePreparationFor({ reviewSeverities: [1] }).preparation,
+  );
+  registerPreparationHooks(
+    articlePreparationFor({ reviewSeverities: [3] }).preparation,
+  );
+  registerPreparationHooks(
+    articlePreparationFor({ reviewSeverities: [[5], [5], [5], [2]] })
+      .preparation,
+  );
+  registerPreparationHooks(planPreparation.preparation);
+  registerPreparationHooks(readerPreparation.preparation);
+  registerPreparationHooks(channelPreparation.preparation);
   it('creates a writer revision job for an unsent draft article', async () => {
     const context = await createArticleContext();
     const response = await requestJson(
@@ -352,7 +346,7 @@ describe('REST contract on a real D1 application', () => {
   });
 
   it('requires plan work before approval and then runs writing and review work', async () => {
-    const context = await createArticleContext({ reviewSeverities: [1] });
+    const context = await scratchArticle(planPreparation);
     const detail = await context.app.request(
       `/api/tenants/example-corp/articles/${context.articleId}`,
       { headers: { Cookie: context.cookie } },
@@ -367,12 +361,7 @@ describe('REST contract on a real D1 application', () => {
   });
 
   it('asks the writer to follow source, reader, or style-guide body length', async () => {
-    const context = await createArticleContext(
-      {},
-      {
-        readerDescription: '展示会読者（本文は350字以内）',
-      },
-    );
+    const context = await scratchArticle(readerPreparation);
 
     const articleRequest = context.languageModel.requests.find(
       (request) => request.schemaName === 'article',
@@ -398,7 +387,7 @@ describe('REST contract on a real D1 application', () => {
   });
 
   it('asks the writer to follow the delivery channel reviewers', async () => {
-    const context = await createArticleContext();
+    const context = await scratchArticle(channelPreparation);
     const articleRequest = context.languageModel.requests.find(
       (request) => request.schemaName === 'article',
     );

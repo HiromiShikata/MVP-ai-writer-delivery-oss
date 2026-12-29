@@ -1,8 +1,9 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { InvitationAcceptanceScreen, LoginScreen } from './screens/auth';
+import { waitRendered } from './testing/waitRendered';
 
 const baseUser = {
   id: 'mvp-user',
@@ -67,7 +68,7 @@ describe('authentication routing', () => {
         'password-for-test',
       );
       await userEvent.click(screen.getByRole('button', { name: 'ログイン' }));
-      await waitFor(() => expect(window.location.href).toBe(expectedHref));
+      await waitRendered(() => expect(window.location.href).toBe(expectedHref));
     },
   );
 
@@ -90,7 +91,7 @@ describe('authentication routing', () => {
       'password-for-test',
     );
     await userEvent.click(screen.getByRole('button', { name: 'ログイン' }));
-    await waitFor(() =>
+    await waitRendered(() =>
       expect(window.location.href).toBe('/example-corp/series'),
     );
   });
@@ -112,7 +113,7 @@ describe('authentication routing', () => {
       await userEvent.click(
         screen.getByRole('button', { name: '招待を受け入れる' }),
       );
-      await waitFor(() => expect(window.location.href).toBe(expectedHref));
+      await waitRendered(() => expect(window.location.href).toBe(expectedHref));
     },
   );
 
@@ -134,7 +135,7 @@ describe('authentication routing', () => {
     await userEvent.click(
       screen.getByRole('button', { name: '招待を受け入れる' }),
     );
-    await waitFor(() =>
+    await waitRendered(() =>
       expect(window.location.href).toBe('/example-corp/series'),
     );
   });
@@ -145,7 +146,9 @@ describe('authentication routing', () => {
       user: { ...baseUser, isSuperAdmin: false, tenants: [] },
     });
     render(<App />);
-    await screen.findByRole('heading', { name: 'アカウント' });
+    await waitRendered(() =>
+      screen.getByRole('heading', { name: 'アカウント' }),
+    );
     expect(
       [...document.querySelectorAll('a')].some((anchor) =>
         anchor.getAttribute('href')?.startsWith('//'),
@@ -165,9 +168,11 @@ describe('authentication routing', () => {
         user: { ...baseUser, isSuperAdmin, tenants: [] },
       });
       render(<App />);
-      await screen.findByRole('heading', {
-        name: isSuperAdmin ? 'テナント' : 'アカウント',
-      });
+      await waitRendered(() =>
+        screen.getByRole('heading', {
+          name: isSuperAdmin ? 'テナント' : 'アカウント',
+        }),
+      );
       expect(
         [...document.querySelectorAll('a')].some((anchor) =>
           anchor.getAttribute('href')?.startsWith('//'),

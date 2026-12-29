@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LegalDocumentGate, LegalDocumentScreen } from './index';
+import { waitRendered } from '../../testing/waitRendered';
 
 afterEach(() => {
   cleanup();
@@ -30,7 +31,9 @@ describe('LegalDocumentScreen', () => {
 
     render(<LegalDocumentScreen kind="terms_of_service" />);
 
-    expect(await screen.findByText(scenario.message)).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText(scenario.message)),
+    ).toBeInTheDocument();
   });
 
   it('navigates to login when the document is not found', async () => {
@@ -57,7 +60,9 @@ describe('LegalDocumentScreen', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('ログイン画面')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('ログイン画面')),
+    ).toBeInTheDocument();
     expect(
       screen.queryByText('ページが見つかりません'),
     ).not.toBeInTheDocument();
@@ -87,7 +92,9 @@ describe('LegalDocumentScreen', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('読み込めませんでした')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('読み込めませんでした')),
+    ).toBeInTheDocument();
     expect(screen.queryByText('ログイン画面')).not.toBeInTheDocument();
   });
 
@@ -99,7 +106,9 @@ describe('LegalDocumentScreen', () => {
 
     render(<LegalDocumentScreen kind="terms_of_service" />);
 
-    expect(await screen.findByText('読み込めませんでした')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('読み込めませんでした')),
+    ).toBeInTheDocument();
   });
 
   it('shows the document body verbatim and renders its effective date in UTC', async () => {
@@ -125,7 +134,9 @@ describe('LegalDocumentScreen', () => {
     render(<LegalDocumentScreen kind="privacy_policy" />);
 
     expect(
-      await screen.findByText((_, element) => element?.textContent === body),
+      await waitRendered(() =>
+        screen.getByText((_, element) => element?.textContent === body),
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText('施行日 2026-01-03')).toBeInTheDocument();
   });
@@ -154,7 +165,9 @@ describe('LegalDocumentGate', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('ログイン画面')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('ログイン画面')),
+    ).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.some(([input]) =>
         String(input).includes('/api/legal-documents/'),
@@ -196,7 +209,9 @@ describe('LegalDocumentGate', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(body)).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText(body)),
+    ).toBeInTheDocument();
     expect(screen.getByText('施行日 2026-01-03')).toBeInTheDocument();
     expect(screen.queryByText('ログイン画面')).not.toBeInTheDocument();
   });
@@ -219,7 +234,9 @@ describe('LegalDocumentGate', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('読み込めませんでした')).toBeInTheDocument();
+    expect(
+      await waitRendered(() => screen.getByText('読み込めませんでした')),
+    ).toBeInTheDocument();
     expect(screen.queryByText('ログイン画面')).not.toBeInTheDocument();
   });
 });
@@ -243,7 +260,9 @@ describe('LegalDocumentScreen heading', () => {
     render(<LegalDocumentScreen kind="privacy_policy" />);
 
     expect(
-      await screen.findByRole('heading', { name: 'プライバシーポリシー' }),
+      await waitRendered(() =>
+        screen.getByRole('heading', { name: 'プライバシーポリシー' }),
+      ),
     ).toBeInTheDocument();
   });
 });

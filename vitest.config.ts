@@ -38,6 +38,7 @@ export default defineConfig({
           environment: 'jsdom',
           setupFiles: ['./src/testing/setup.ts'],
           include: ['web/src/superadmin-fixes.test.tsx'],
+          globalSetup: ['./web/src/testing/browserServer.globalSetup.ts'],
           testTimeout: 60000,
           hookTimeout: 60000,
         },
