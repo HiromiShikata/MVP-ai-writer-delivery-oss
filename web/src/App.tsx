@@ -5,6 +5,9 @@ import Login from './screens/login';
 import PasswordReset from './screens/password-reset';
 import PasswordResetConfirm from './screens/password-reset-confirm';
 import InvitationAcceptance from './screens/invitation-acceptance';
+import SignupScreen from './screens/signup';
+import SignupVerifyScreen from './screens/signup-verify';
+import { SelfSignupGate } from './screens/self-signup-gate';
 import Account from './screens/account';
 import SeriesList from './screens/series-list';
 import SeriesNew from './screens/series-new';
@@ -60,6 +63,22 @@ export function App(): JSX.Element {
           <Route
             path="/invitations/:token"
             element={<InvitationAcceptance />}
+          />
+          <Route
+            path="/signup"
+            element={
+              <SelfSignupGate>
+                <SignupScreen />
+              </SelfSignupGate>
+            }
+          />
+          <Route
+            path="/signup/verify"
+            element={
+              <SelfSignupGate>
+                <SignupVerifyScreen />
+              </SelfSignupGate>
+            }
           />
           <Route
             path="/account"

@@ -63,6 +63,16 @@ button {
   height: 18px;
   accent-color: #8358ce;
 }
+.consent-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 400;
+}
+.consent-field input {
+  margin-top: 4px;
+  flex: none;
+}
 .ui-card {
   overflow: hidden;
   margin-bottom: 24px;

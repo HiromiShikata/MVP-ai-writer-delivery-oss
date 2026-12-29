@@ -12,6 +12,8 @@ import { useSession } from '../lib/useSession';
 import { cn } from '../lib/utils';
 import { useTenantSlug } from '../lib/useTenantSlug';
 import { TenantSwitcher } from './TenantSwitcher';
+import { TenantUnpaidNotice } from './TenantUnpaidNotice';
+import { useUnpaidTenantSlug } from '../lib/useTenantUnpaid';
 const tenantNavigation = [
   {
     label: '連載',
@@ -65,6 +67,7 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const tenantSlug = useTenantSlug();
+  const unpaidTenantSlug = useUnpaidTenantSlug();
   const [open, setOpen] = useState(false);
   const isAdminScreen = pathname.startsWith('/admin/');
   const isSuperAdmin = user?.isSuperAdmin ?? false;
@@ -187,7 +190,13 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
       </header>
       <div className="app-layout">
         {!open && <aside className="desktop-sidebar">{menu}</aside>}
-        <main className="app-main">{children}</main>
+        <main className="app-main">
+          {unpaidTenantSlug !== null && unpaidTenantSlug === tenantSlug ? (
+            <TenantUnpaidNotice />
+          ) : (
+            children
+          )}
+        </main>
       </div>
       {open && (
         <Sheet open onClose={() => setOpen(false)}>

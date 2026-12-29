@@ -8,6 +8,7 @@ import type {
 } from '../../../src/shared/apiContract';
 import { FormField } from '../components/Shared';
 import { useResource } from '../lib/useResource';
+import { useSelfSignupSettings } from './legal-document/useSelfSignupSettings';
 function AuthCard({
   title,
   children,
@@ -32,6 +33,7 @@ function routeAfterAuthentication(session: SessionResponse): string {
 }
 export function LoginScreen(): JSX.Element {
   const [error, setError] = useState('');
+  const selfSignup = useSelfSignupSettings();
   return (
     <AuthCard title="ログイン">
       <form
@@ -77,6 +79,11 @@ export function LoginScreen(): JSX.Element {
       <a className="auth-link" href="/password-reset">
         パスワードを再設定
       </a>
+      {selfSignup.kind === 'loaded' && selfSignup.selfSignupEnabled && (
+        <a className="auth-link" href="/signup">
+          新規申込み
+        </a>
+      )}
     </AuthCard>
   );
 }

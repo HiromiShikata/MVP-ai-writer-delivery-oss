@@ -1,0 +1,583 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+
+const origin = 'https://writer.example.test';
+
+type MockRoute = { status: number; body: unknown };
+
+const jsonResponse = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+const installFetch = (routes: Record<string, MockRoute>) => {
+  const fetchMock = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), origin).pathname;
+      const method = init?.method ?? 'GET';
+      const route = routes[`${method} ${path}`] ?? {
+        status: 404,
+        body: { error: { code: 'not_found', message: 'not found' } },
+      };
+      return jsonResponse(route.status, route.body);
+    },
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+};
+
+const requestPaths = (fetchMock: ReturnType<typeof installFetch>) =>
+  fetchMock.mock.calls.map(
+    ([input]) => new URL(String(input), origin).pathname,
+  );
+
+const postCallsTo = (
+  fetchMock: ReturnType<typeof installFetch>,
+  path: string,
+) =>
+  fetchMock.mock.calls.filter(
+    ([input, init]) =>
+      new URL(String(input), origin).pathname === path &&
+      init?.method === 'POST',
+  );
+
+const unauthenticatedRoutes: Record<string, MockRoute> = {
+  'GET /api/session': {
+    status: 401,
+    body: { error: { code: 'unauthorized', message: 'ログインが必要です' } },
+  },
+};
+
+const legalDocumentRoutes: Record<string, MockRoute> = {
+  'GET /api/legal-documents/terms_of_service': {
+    status: 200,
+    body: {
+      kind: 'terms_of_service',
+      document: {
+        id: 'terms-v3',
+        kind: 'terms_of_service',
+        version: 3,
+        body: '利用規約本文',
+        effectiveFrom: '2026-01-01T00:00:00.000Z',
+      },
+    },
+  },
+  'GET /api/legal-documents/privacy_policy': {
+    status: 200,
+    body: {
+      kind: 'privacy_policy',
+      document: {
+        id: 'privacy-v5',
+        kind: 'privacy_policy',
+        version: 5,
+        body: 'プライバシーポリシー本文',
+        effectiveFrom: '2026-01-01T00:00:00.000Z',
+      },
+    },
+  },
+  'GET /api/legal-documents/specified_commercial_transactions': {
+    status: 200,
+    body: {
+      kind: 'specified_commercial_transactions',
+      document: {
+        id: 'specified-v7',
+        kind: 'specified_commercial_transactions',
+        version: 7,
+        body: '特定商取引法に基づく表記本文',
+        effectiveFrom: '2026-01-01T00:00:00.000Z',
+      },
+    },
+  },
+};
+
+const signupPassword = 'FixtureApplicantPassword2026';
+
+const fillSignupForm = async (passwordConfirmation: string) => {
+  await userEvent.type(await screen.findByLabelText('氏名'), '試験 申込者');
+  await userEvent.type(
+    screen.getByLabelText('メールアドレス'),
+    'applicant@example.test',
+  );
+  await userEvent.type(screen.getByLabelText('組織名'), '試験 株式会社');
+  await userEvent.type(screen.getByLabelText('パスワード'), signupPassword);
+  await userEvent.type(
+    screen.getByLabelText('パスワード（確認）'),
+    passwordConfirmation,
+  );
+  for (const checkbox of screen.getAllByRole('checkbox')) {
+    await userEvent.click(checkbox);
+  }
+};
+
+const renderSignupScreen = async (routes: Record<string, MockRoute>) => {
+  installFetch({ ...unauthenticatedRoutes, ...routes });
+  window.history.pushState({}, '', '/signup');
+  render(<App />);
+  await screen.findByLabelText('組織名');
+};
+
+const submitSignupForm = () => {
+  const form = document.querySelector('form');
+  if (!form) throw new Error('sign-up form is not rendered');
+  fireEvent.submit(form);
+};
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('login screen sign-up link', () => {
+  it('shows the sign-up link when public settings enable self sign-up', async () => {
+    installFetch({
+      ...unauthenticatedRoutes,
+      'GET /api/public-settings': {
+        status: 200,
+        body: { selfSignupEnabled: true },
+      },
+    });
+    window.history.pushState({}, '', '/login');
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('link', { name: '新規申込み' }),
+    ).toBeInTheDocument();
+  });
+
+  it('hides the sign-up link when public settings disable self sign-up', async () => {
+    const fetchMock = installFetch({
+      ...unauthenticatedRoutes,
+      'GET /api/public-settings': {
+        status: 200,
+        body: { selfSignupEnabled: false },
+      },
+    });
+    window.history.pushState({}, '', '/login');
+
+    render(<App />);
+    await screen.findByLabelText('メールアドレス');
+    await waitFor(() =>
+      expect(requestPaths(fetchMock)).toContain('/api/public-settings'),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(screen.queryAllByRole('link', { name: '新規申込み' })).toHaveLength(
+      0,
+    );
+  });
+});
+
+describe('sign-up screen', () => {
+  it.each([
+    '氏名',
+    'メールアドレス',
+    '組織名',
+    'パスワード',
+    'パスワード（確認）',
+  ])('shows a field labelled %s', async (label) => {
+    await renderSignupScreen(legalDocumentRoutes);
+
+    expect(screen.getByLabelText(label)).toBeInTheDocument();
+  });
+
+  it('shows three consent checkboxes and links to each public legal page', async () => {
+    await renderSignupScreen(legalDocumentRoutes);
+
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    const hrefs = (await screen.findAllByRole('link')).map((link) =>
+      link.getAttribute('href'),
+    );
+    expect(hrefs).toEqual(
+      expect.arrayContaining([
+        '/legal/terms',
+        '/legal/privacy',
+        '/legal/specified-commercial-transactions',
+      ]),
+    );
+  });
+
+  it('asks no question about whether the applicant is a business', async () => {
+    await renderSignupScreen(legalDocumentRoutes);
+
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.queryAllByLabelText(/法人|個人/)).toHaveLength(0);
+  });
+});
+
+describe('sign-up submission', () => {
+  it('posts the consent versions from the legal document responses and shows the sent message on 202', async () => {
+    const fetchMock = installFetch({
+      ...unauthenticatedRoutes,
+      ...legalDocumentRoutes,
+      'POST /api/signup-requests': {
+        status: 202,
+        body: { accepted: true },
+      },
+    });
+    window.history.pushState({}, '', '/signup');
+    render(<App />);
+    await fillSignupForm(signupPassword);
+
+    submitSignupForm();
+
+    expect(
+      await screen.findByText('確認メールを送信しました'),
+    ).toBeInTheDocument();
+    const [postCall] = postCallsTo(fetchMock, '/api/signup-requests');
+    expect(postCall).toBeDefined();
+    expect(JSON.parse(String(postCall?.[1]?.body))).toEqual(
+      expect.objectContaining({
+        consent: {
+          termsOfServiceVersion: 3,
+          privacyPolicyVersion: 5,
+          specifiedCommercialTransactionsVersion: 7,
+        },
+      }),
+    );
+  });
+
+  it('shows the version of each document on its consent checkbox label', async () => {
+    await renderSignupScreen(legalDocumentRoutes);
+
+    await waitFor(() =>
+      expect(document.body.textContent).toContain(
+        '利用規約（第3版）に同意します',
+      ),
+    );
+    expect(document.body.textContent).toContain(
+      'プライバシーポリシー（第5版）に同意します',
+    );
+    expect(document.body.textContent).toContain(
+      '特定商取引法に基づく表記（第7版）に同意します',
+    );
+  });
+
+  it('shows the rate limit message when the API answers 429 signup_rate_limited', async () => {
+    installFetch({
+      ...unauthenticatedRoutes,
+      ...legalDocumentRoutes,
+      'POST /api/signup-requests': {
+        status: 429,
+        body: {
+          error: {
+            code: 'signup_rate_limited',
+            message:
+              '同じメールアドレスへの申込みは10分ほど空けてから再度お試しください',
+          },
+        },
+      },
+    });
+    window.history.pushState({}, '', '/signup');
+    render(<App />);
+    await fillSignupForm(signupPassword);
+
+    submitSignupForm();
+
+    expect(
+      await screen.findByText(
+        '同じメールアドレスへの申込みは10分ほど空けてから再度お試しください',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('確認メールを送信しました')).toBeNull();
+  });
+
+  it('posts the versions loaded when the form opened, not versions published afterwards', async () => {
+    const routes: Record<string, MockRoute> = {
+      ...unauthenticatedRoutes,
+      ...legalDocumentRoutes,
+      'POST /api/signup-requests': { status: 202, body: { accepted: true } },
+    };
+    const fetchMock = installFetch(routes);
+    window.history.pushState({}, '', '/signup');
+    render(<App />);
+    await screen.findByLabelText('組織名');
+    routes['GET /api/legal-documents/terms_of_service'] = {
+      status: 200,
+      body: {
+        kind: 'terms_of_service',
+        document: {
+          id: 'terms-v4',
+          kind: 'terms_of_service',
+          version: 4,
+          body: '改定後の利用規約本文',
+          effectiveFrom: '2026-06-01T00:00:00.000Z',
+        },
+      },
+    };
+    await fillSignupForm(signupPassword);
+
+    submitSignupForm();
+
+    expect(
+      await screen.findByText('確認メールを送信しました'),
+    ).toBeInTheDocument();
+    const [postCall] = postCallsTo(fetchMock, '/api/signup-requests');
+    expect(JSON.parse(String(postCall?.[1]?.body))).toEqual(
+      expect.objectContaining({
+        consent: expect.objectContaining({ termsOfServiceVersion: 3 }),
+      }),
+    );
+  });
+
+  it('shows a password mismatch message and does not call the API', async () => {
+    const fetchMock = installFetch({
+      ...unauthenticatedRoutes,
+      ...legalDocumentRoutes,
+      'POST /api/signup-requests': {
+        status: 202,
+        body: { accepted: true },
+      },
+    });
+    window.history.pushState({}, '', '/signup');
+    render(<App />);
+    await fillSignupForm('FixtureDifferentPassword2026');
+
+    submitSignupForm();
+
+    expect(
+      await screen.findByText('パスワードが一致しません'),
+    ).toBeInTheDocument();
+    expect(postCallsTo(fetchMock, '/api/signup-requests')).toHaveLength(0);
+  });
+});
+
+describe('sign-up verification screen', () => {
+  it('posts the token from the link to the verification API', async () => {
+    const fetchMock = installFetch({
+      ...unauthenticatedRoutes,
+      'POST /api/signup-verifications': {
+        status: 201,
+        body: { tenantSlug: 'shiken-kaisha' },
+      },
+    });
+    window.history.pushState({}, '', '/signup/verify?token=abc');
+
+    render(<App />);
+
+    await screen.findByText('申込みが完了しました');
+    const [postCall] = postCallsTo(fetchMock, '/api/signup-verifications');
+    expect(postCall).toBeDefined();
+    expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({ token: 'abc' });
+  });
+
+  it('shows a link to the new tenant article list after verification succeeds', async () => {
+    installFetch({
+      ...unauthenticatedRoutes,
+      'POST /api/signup-verifications': {
+        status: 201,
+        body: { tenantSlug: 'shiken-kaisha' },
+      },
+    });
+    window.history.pushState({}, '', '/signup/verify?token=abc');
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('link', { name: /記事一覧へ/ }),
+    ).toHaveAttribute('href', '/shiken-kaisha/articles');
+  });
+
+  it('shows the invalid link message when verification returns 400', async () => {
+    installFetch({
+      ...unauthenticatedRoutes,
+      'POST /api/signup-verifications': {
+        status: 400,
+        body: { error: { code: 'invalidToken', message: 'invalid token' } },
+      },
+    });
+    window.history.pushState({}, '', '/signup/verify?token=abc');
+
+    render(<App />);
+
+    expect(
+      await screen.findByText('この確認リンクは無効または期限切れです'),
+    ).toBeInTheDocument();
+  });
+
+  it('verifies the token exactly once and shows success under React.StrictMode', async () => {
+    let verificationCalls = 0;
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(input), origin).pathname;
+        const method = init?.method ?? 'GET';
+        if (method === 'POST' && path === '/api/signup-verifications') {
+          verificationCalls += 1;
+          return verificationCalls === 1
+            ? jsonResponse(201, { tenantSlug: 'shiken-kaisha' })
+            : jsonResponse(400, {
+                error: { code: 'invalidToken', message: 'invalid token' },
+              });
+        }
+        if (path === '/api/public-settings') {
+          return jsonResponse(200, { selfSignupEnabled: true });
+        }
+        if (path === '/api/session') {
+          return jsonResponse(401, {
+            error: { code: 'unauthorized', message: 'ログインが必要です' },
+          });
+        }
+        return jsonResponse(404, {
+          error: { code: 'not_found', message: 'not found' },
+        });
+      },
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    window.history.pushState({}, '', '/signup/verify?token=abc');
+
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+
+    await screen.findByText('申込みが完了しました');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(
+      screen.queryByText('この確認リンクは無効または期限切れです'),
+    ).not.toBeInTheDocument();
+    expect(postCallsTo(fetchMock, '/api/signup-verifications')).toHaveLength(1);
+  });
+});
+
+describe('self sign-up screens while the selfSignupEnabled flag is off', () => {
+  it.each([
+    { name: 'sign-up screen', path: '/signup' },
+    { name: 'verification screen', path: '/signup/verify?token=abc' },
+  ])(
+    'renders the login screen and calls no sign-up API on the $name',
+    async ({ path }) => {
+      const fetchMock = installFetch({
+        ...unauthenticatedRoutes,
+        ...legalDocumentRoutes,
+        'GET /api/public-settings': {
+          status: 200,
+          body: { selfSignupEnabled: false },
+        },
+        'POST /api/signup-requests': {
+          status: 202,
+          body: { accepted: true },
+        },
+        'POST /api/signup-verifications': {
+          status: 201,
+          body: { tenantSlug: 'shiken-kaisha' },
+        },
+      });
+      window.history.pushState({}, '', path);
+
+      render(<App />);
+
+      expect(
+        await screen.findByRole('button', { name: 'ログイン' }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(requestPaths(fetchMock)).toContain('/api/public-settings'),
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(screen.queryByLabelText('氏名')).not.toBeInTheDocument();
+      expect(postCallsTo(fetchMock, '/api/signup-requests')).toHaveLength(0);
+      expect(postCallsTo(fetchMock, '/api/signup-verifications')).toHaveLength(
+        0,
+      );
+    },
+  );
+});
+
+describe('self sign-up screens while the selfSignupEnabled flag is on', () => {
+  it('renders the sign-up form on the sign-up path', async () => {
+    installFetch({
+      ...unauthenticatedRoutes,
+      ...legalDocumentRoutes,
+      'GET /api/public-settings': {
+        status: 200,
+        body: { selfSignupEnabled: true },
+      },
+    });
+    window.history.pushState({}, '', '/signup');
+
+    render(<App />);
+
+    expect(await screen.findByLabelText('氏名')).toBeInTheDocument();
+  });
+
+  it('renders the verification view on the verification path', async () => {
+    installFetch({
+      ...unauthenticatedRoutes,
+      'GET /api/public-settings': {
+        status: 200,
+        body: { selfSignupEnabled: true },
+      },
+      'POST /api/signup-verifications': {
+        status: 201,
+        body: { tenantSlug: 'shiken-kaisha' },
+      },
+    });
+    window.history.pushState({}, '', '/signup/verify?token=abc');
+
+    render(<App />);
+
+    expect(await screen.findByText('申込みが完了しました')).toBeInTheDocument();
+  });
+});
+
+describe('unpaid tenant notice', () => {
+  it('shows the payment notice on a tenant screen when the API answers tenant_unpaid', async () => {
+    installFetch({
+      'GET /api/session': {
+        status: 200,
+        body: {
+          user: {
+            id: 'user-owner',
+            name: '試験 申込者',
+            email: 'applicant@example.test',
+            isSuperAdmin: false,
+            tenants: [
+              {
+                slug: 'shiken-kaisha',
+                name: '試験 株式会社',
+                roleNames: ['Owner'],
+                permissions: [],
+                deliveryChannelIds: [],
+                isOwner: true,
+              },
+            ],
+          },
+        },
+      },
+      'GET /api/tenants/shiken-kaisha/articles': {
+        status: 403,
+        body: {
+          error: {
+            code: 'tenant_unpaid',
+            message: 'お支払いが完了していないため利用できません',
+          },
+        },
+      },
+    });
+    window.history.pushState({}, '', '/shiken-kaisha/articles');
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'お支払いが必要です' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('読み込み中')).not.toBeInTheDocument();
+  });
+});
