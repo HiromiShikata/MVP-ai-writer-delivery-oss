@@ -182,3 +182,23 @@ describe('attempt limit on the delivery integration token entry', () => {
     expect(ip.keys).toEqual([`ip:${clientIp}`]);
   });
 });
+
+describe('a missing attempt limit binding in a required environment', () => {
+  it('fails the request instead of allowing unlimited attempts', async () => {
+    const context = await createTestingApp({
+      attemptLimitRequired: true,
+    });
+
+    const response = await context.app.request('/api/session', {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({
+        email: initialAccounts.owner.email,
+        password: initialAccounts.owner.password,
+      }),
+    });
+
+    expect(response.status).toBe(500);
+    expect(response.status).not.toBe(200);
+  });
+});
