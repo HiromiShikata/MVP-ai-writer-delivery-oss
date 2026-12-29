@@ -1206,14 +1206,18 @@ export function registerRestRoutes(
           styleGuides: guidesWithJobs,
         });
       }
-      if (table === 'roles' && dependencies.webOperationMenusEnabled)
-        return json({
-          id: resource.id,
-          name: resource.name,
-          permissions: JSON.parse(String(resource.permissions)),
-          fixed: Boolean(resource.fixed),
-          tenantId: resource.tenant_id,
-        });
+      if (table === 'roles') {
+        const permissions = JSON.parse(String(resource.permissions));
+        if (dependencies.webOperationMenusEnabled)
+          return json({
+            id: resource.id,
+            name: resource.name,
+            permissions,
+            fixed: Boolean(resource.fixed),
+            tenantId: resource.tenant_id,
+          });
+        return json({ ...resource, permissions });
+      }
       return json(resource);
     });
     app.post(`/api/tenants/:slug/${path}`, async (context) => {
