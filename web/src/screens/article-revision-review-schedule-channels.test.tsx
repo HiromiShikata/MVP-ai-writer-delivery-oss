@@ -349,7 +349,7 @@ describe('article revision and delivery screens', () => {
     );
     await waitRendered(() => expect(channelSelect).toHaveValue('channel-1'));
     await userEvent.type(
-      screen.getByLabelText('日時（UTC）'),
+      screen.getByLabelText('日時（日本時間）'),
       '2026-12-25T10:00',
     );
     await userEvent.click(screen.getByRole('button', { name: '予約する' }));
@@ -359,6 +359,9 @@ describe('article revision and delivery screens', () => {
     );
     expect(JSON.parse(deliveryRequest?.body ?? '{}').deliveryChannelId).toBe(
       'channel-1',
+    );
+    expect(JSON.parse(deliveryRequest?.body ?? '{}').scheduledAt).toBe(
+      '2026-12-25T01:00:00.000Z',
     );
   });
 });

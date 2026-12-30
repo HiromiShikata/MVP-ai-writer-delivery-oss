@@ -67,7 +67,7 @@ export default function RoleDetail(): JSX.Element {
         <Card>
           <CardHeader>
             <h2>
-              権限 <span className="badge">{data.permissions.length} 件</span>
+              権限{' '}<span className="badge">付与中 {data.permissions.length} / {permissionCodes.length} 件</span>
             </h2>
           </CardHeader>
           <CardContent>
@@ -82,7 +82,7 @@ export default function RoleDetail(): JSX.Element {
                 }}
               >
                 <span>{labels[p]}</span>
-                <Button>付与</Button>
+                <span>{data.permissions.includes(p) ? '付与中' : '未付与'}</span>
               </div>
             ))}
           </CardContent>
@@ -107,7 +107,7 @@ export default function RoleDetail(): JSX.Element {
           <div className="card-header-row">
             <h2>権限</h2>
             <span className="badge">
-              {(grantedPermissions ?? data.permissions).length} 件
+              付与中 {(grantedPermissions ?? data.permissions).length} / {permissionCodes.length} 件
             </span>
           </div>
         </CardHeader>
@@ -142,17 +142,17 @@ export default function RoleDetail(): JSX.Element {
               return [
                 labels[permissionCode],
                 data.fixed ? (
-                  <span>{granted ? '付与' : ''}</span>
+                  <span>{granted ? '付与中' : '未付与'}</span>
                 ) : featureFlags.webOperationMenusEnabled ? (
                   <Button
                     variant={granted ? 'primary' : 'outline'}
                     aria-pressed={granted}
                     onClick={togglePermission}
                   >
-                    付与
+                    {granted ? '外す' : '付ける'}
                   </Button>
                 ) : (
-                  <span>{granted ? '付与' : ''}</span>
+                  <span>{granted ? '付与中' : '未付与'}</span>
                 ),
               ];
             })}

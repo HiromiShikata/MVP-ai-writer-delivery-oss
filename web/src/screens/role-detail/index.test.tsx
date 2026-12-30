@@ -77,7 +77,7 @@ describe('role detail screen', () => {
     expect(
       await waitRendered(() => screen.getByText('編集者')),
     ).toBeInTheDocument();
-    expect(screen.getByText('1 件')).toBeInTheDocument();
+    expect(screen.getByText('付与中 1 / 10 件')).toBeInTheDocument();
   });
   it('renders all permissions and updates a non-fixed permission toggle', async () => {
     const calls = installFetch({
@@ -97,10 +97,10 @@ describe('role detail screen', () => {
         ),
       ),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: '付与' })).toHaveLength(10);
-    const granted = screen.getByRole('button', { name: '付与', pressed: true });
+    expect(screen.getAllByRole('button', { name: /^(外す|付ける)$/ })).toHaveLength(10);
+    const granted = screen.getByRole('button', { name: '外す', pressed: true });
     expect(granted).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getAllByRole('button', { name: '付与' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '付ける' })[0]);
     const update = calls.find((call) => call.init?.method === 'PUT');
     expect(update?.init?.body).toContain('userManagement');
   });
@@ -127,7 +127,7 @@ describe('role detail screen', () => {
     expect(grantedRow).not.toBeNull();
     const grantedToggle = within(grantedRow as HTMLElement).getByRole(
       'button',
-      { name: '付与', pressed: true },
+      { name: '外す', pressed: true },
     );
     expect(grantedToggle).toHaveAttribute('aria-pressed', 'true');
     expect(
@@ -142,7 +142,7 @@ describe('role detail screen', () => {
           ),
         )
       ).closest('tr') as HTMLElement,
-    ).getByRole('button', { name: '付与' });
+    ).getByRole('button', { name: '付ける' });
     await user.click(grantButton);
 
     await waitRendered(() => {
@@ -181,7 +181,7 @@ describe('role detail screen', () => {
       const cells = within(row).getAllByRole('cell');
       expect(cells).toHaveLength(2);
       expect(
-        within(cells[1]).getByRole('button', { name: '付与' }),
+        within(cells[1]).getByRole('button', { name: /^(外す|付ける)$/ }),
       ).toBeInTheDocument();
     });
   });
@@ -222,7 +222,7 @@ describe('role detail screen', () => {
     await user.click(
       (
         await waitRendered(() =>
-          screen.getAllByRole('button', { name: '付与' }),
+          screen.getAllByRole('button', { name: '付ける' }),
         )
       )[0],
     );
@@ -256,7 +256,7 @@ describe('role detail screen', () => {
     rows.forEach((row) => {
       const cells = within(row).getAllByRole('cell');
       expect(cells).toHaveLength(2);
-      expect(within(cells[1]).getByText('付与')).toBeInTheDocument();
+      expect(within(cells[1]).getByText('付与中')).toBeInTheDocument();
     });
   });
 
@@ -279,7 +279,7 @@ describe('role detail screen', () => {
     render(<App />);
     await waitRendered(() => screen.getByText('編集者'));
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: '付与' })).toHaveLength(10);
+    expect(screen.queryAllByRole('button', { name: /^(外す|付ける)$/ })).toHaveLength(0);
   });
 
   it('shows the permission count when the feature flag is disabled', async () => {
@@ -300,6 +300,6 @@ describe('role detail screen', () => {
     window.history.pushState({}, '', '/example-corp/roles/role-1');
     render(<App />);
     await waitRendered(() => screen.getByText('編集者'));
-    expect(screen.getByText('10 件')).toBeInTheDocument();
+    expect(screen.getByText('付与中 10 / 10 件')).toBeInTheDocument();
   });
 });

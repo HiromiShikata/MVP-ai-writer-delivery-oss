@@ -1,3 +1,4 @@
+import { formatDateJst } from '../../lib/date';
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -319,7 +320,7 @@ function DeliveryPanel({
             return [
               channel.name,
               delivery?.sentArticleRevisionId ? '最新版' : '—',
-              delivery?.scheduledAt ?? '—',
+              delivery ? formatDateJst(delivery.scheduledAt) : '—',
               delivery ? (
                 <StateBadge key="status" status={delivery.status} />
               ) : (

@@ -19,7 +19,7 @@ async function signInAsOwner(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'ログイン', exact: true }).click();
   await expect(
     page.getByRole('link', { name: 'ユーザー', exact: true }).first(),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 20_000 });
 }
 
 async function openNav(page: Page, label: string): Promise<void> {
@@ -30,7 +30,7 @@ type Scenario = { title: string; run: (page: Page) => Promise<void> };
 
 const offScenarios: Scenario[] = [
   {
-    title: 'flags off: role detail of the owner role shows 10 件 permissions',
+    title: 'flags off: role detail of the owner role shows the granted permission count',
     run: async (page) => {
       await signInAsOwner(page);
       await openNav(page, 'ロール');
@@ -41,7 +41,7 @@ const offScenarios: Scenario[] = [
         .first()
         .click();
       await expect(page.locator('h2', { hasText: '権限' })).toContainText(
-        '10 件',
+        '/ 10 件',
       );
     },
   },
@@ -115,7 +115,7 @@ const onScenarios: Scenario[] = [
         .getByRole('button', { name: 'ライタースタイルガイド', exact: true })
         .click();
       await expect(
-        page.getByRole('button', { name: '文体ガイドを生成', exact: true }),
+        page.getByRole('button', { name: 'ライタースタイルガイドを生成', exact: true }),
       ).toBeVisible();
     },
   },

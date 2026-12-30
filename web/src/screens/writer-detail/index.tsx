@@ -102,7 +102,7 @@ export default function WriterDetail(): JSX.Element {
       setError(
         requestError instanceof Error
           ? requestError.message
-          : '文体ガイドを生成できません',
+          : 'ライタースタイルガイドを生成できません',
       );
     }
   };
@@ -142,7 +142,7 @@ export default function WriterDetail(): JSX.Element {
       setError(
         requestError instanceof Error
           ? requestError.message
-          : '文体ガイドを確定できません',
+          : 'ライタースタイルガイドを確定できません',
       );
     }
   };
@@ -169,7 +169,7 @@ export default function WriterDetail(): JSX.Element {
           </button>
         </div>
         {tab === 'style-guide' ? (
-          <DetailCard title="文体ガイド">
+          <DetailCard title="ライタースタイルガイド">
             {styleGuides.length ? (
               styleGuides.map((guide) => {
                 const items = JSON.parse(guide.items) as StyleGuideItem[];
@@ -186,9 +186,8 @@ export default function WriterDetail(): JSX.Element {
                 ));
               })
             ) : (
-              <p>文体ガイドはありません</p>
+              <p>ライタースタイルガイドはありません</p>
             )}
-            <Button variant="primary">文体ガイドを生成</Button>
           </DetailCard>
         ) : styleReferenceArticles.length ? (
           styleReferenceArticles.map((article) => (
@@ -265,8 +264,8 @@ export default function WriterDetail(): JSX.Element {
         <p className="field-error">{error}</p>
       )}
       {tab === 'style-guide' ? (
-        <DetailCard title="文体ガイド">
-          {guides.length === 0 && <p>文体ガイドはありません</p>}
+        <DetailCard title="ライタースタイルガイド">
+          {guides.length === 0 && <p>ライタースタイルガイドはありません</p>}
           {guides.map((guide) => {
             const items = JSON.parse(guide.items) as StyleGuideItem[];
             const confirmed = guide.status === 'confirmed';
@@ -304,7 +303,7 @@ export default function WriterDetail(): JSX.Element {
           })}
           {featureFlags.webOperationMenusEnabled && (
             <Button variant="primary" onClick={generateGuide}>
-              文体ガイドを生成
+              ライタースタイルガイドを生成
             </Button>
           )}
         </DetailCard>
@@ -401,7 +400,7 @@ export default function WriterDetail(): JSX.Element {
       {guideConfirmationVersion !== null && (
         <ConfirmDialog
           title={`版 ${guideConfirmationVersion} を確定`}
-          message="文体ガイドを確定しますか？"
+          message="ライタースタイルガイドを確定しますか？"
           error={error ?? undefined}
           onConfirm={() => void confirmGuide()}
           onCancel={() => setGuideConfirmationVersion(null)}

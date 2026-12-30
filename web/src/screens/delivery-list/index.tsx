@@ -1,4 +1,5 @@
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { formatDateJst } from '../../lib/date';
 import { useState } from 'react';
 import {
   Button,
@@ -31,6 +32,7 @@ type DeliveryListResponse = { items: Delivery[]; total: number };
 export default function DeliveryList(): JSX.Element {
   const tenantSlug = useTenantSlug();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const view = params.get('view') ?? 'list';
   const month = params.get('month') ?? '2026-12';
   const { featureFlags } = useSession();
@@ -100,7 +102,7 @@ export default function DeliveryList(): JSX.Element {
                     (channel) => channel.id === delivery.deliveryChannelId,
                   )?.name ??
                   delivery.deliveryChannelId,
-                delivery.scheduledAt,
+                formatDateJst(delivery.scheduledAt),
                 deliveryStatusLabel(delivery.status),
                 ...(featureFlags.webOperationMenusEnabled
                   ? [
@@ -111,6 +113,17 @@ export default function DeliveryList(): JSX.Element {
                           label="⋯"
                           webOperationMenusEnabled
                         >
+                          {delivery.status === 'onHold' && (
+                            <Button
+                              onClick={() =>
+                                navigate(
+                                  `/${tenantSlug}/articles/${delivery.articleId}/deliveries/new?channel=${delivery.deliveryChannelId}`,
+                                )
+                              }
+                            >
+                              送る時刻を選び直す
+                            </Button>
+                          )}
                           <Button
                             onClick={() => {
                               setCancelError(null);

@@ -203,4 +203,31 @@ describe('delivery list cancel action', () => {
     expect(table.getByText('送信済み')).toBeInTheDocument();
     expect(screen.getByText('6件')).toBeInTheDocument();
   });
+
+  it("shows the scheduled time in Japan Standard Time", async () => {
+    installFetch();
+    window.history.pushState({}, "", "/example-corp/deliveries");
+    render(<App />);
+    await waitRendered(() => screen.getByText("予約済みの試験記事"));
+    const cell = rowFor("予約済みの試験記事").querySelector('td[data-label="予約日時"]');
+    expect(cell?.textContent).toContain("9:00");
+    expect(cell?.textContent).not.toContain("Z");
+  });
+
+  it("offers reschedule only on a held delivery and opens the delivery form with its channel", async () => {
+    installFetch();
+    window.history.pushState({}, "", "/example-corp/deliveries");
+    render(<App />);
+    const user = userEvent.setup();
+    await waitRendered(() => screen.getByText("保留中の試験記事"));
+
+    await user.click(within(rowFor("予約済みの試験記事")).getByRole("button", { name: "⋯" }));
+    expect(screen.queryByRole("button", { name: "送る時刻を選び直す" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(within(rowFor("保留中の試験記事")).getByRole("button", { name: "⋯" }));
+    await user.click(screen.getByRole("button", { name: "送る時刻を選び直す" }));
+    expect(window.location.pathname).toBe("/example-corp/articles/article-4/deliveries/new");
+    expect(window.location.search).toBe("?channel=channel-1");
+  });
 });

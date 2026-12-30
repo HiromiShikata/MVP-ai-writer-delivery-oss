@@ -294,8 +294,8 @@ describe('writer detail screen', () => {
       await waitRendered(() => screen.getByText('語調')),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: '文体ガイドを生成' }),
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: 'ライタースタイルガイドを生成' }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: '版 2 を確定' }),
     ).not.toBeInTheDocument();
@@ -345,7 +345,7 @@ describe('writer detail screen', () => {
     expect(
       screen.queryByRole('button', { name: '確定' }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '文体ガイドを生成' }));
+    await user.click(screen.getByRole('button', { name: 'ライタースタイルガイドを生成' }));
     expect(calls.some((call) => call.path.endsWith('/style-guides'))).toBe(
       true,
     );
@@ -386,7 +386,7 @@ describe('writer detail screen', () => {
     expect(
       screen.getByRole('heading', { name: '版 2 を確定' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('文体ガイドを確定しますか？')).toBeInTheDocument();
+    expect(screen.getByText('ライタースタイルガイドを確定しますか？')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '確認' }));
 
     await waitRendered(() => {
@@ -421,7 +421,7 @@ describe('writer detail screen', () => {
     installFetch({
       '/api/tenants/example-corp/writers/writer-1': guideDetail,
       '/api/tenants/example-corp/writers/writer-1/style-guides/2/status': {
-        error: { message: '文体ガイドを確定できません' },
+        error: { message: 'ライタースタイルガイドを確定できません' },
       },
     });
     window.history.pushState(
@@ -445,7 +445,7 @@ describe('writer detail screen', () => {
       )
     ).closest('.dialog') as HTMLElement;
     await waitRendered(() => {
-      expect(dialog).toHaveTextContent('文体ガイドを確定できません');
+      expect(dialog).toHaveTextContent('ライタースタイルガイドを確定できません');
     });
   });
 
