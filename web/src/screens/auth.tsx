@@ -4,6 +4,12 @@ import { Button, Input } from '../components/ui';
 import { apiRequest } from '../lib/api';
 import type { SessionResponse } from '../../../src/shared/apiContract';
 import { FormField } from '../components/Shared';
+import { useResource } from '../lib/useResource';
+type InvitationResponse = {
+  email: string;
+  tenantName: string;
+  roleName: string;
+};
 function AuthCard({
   title,
   children,
@@ -169,9 +175,17 @@ export function PasswordResetConfirmScreen(): JSX.Element {
 export function InvitationAcceptanceScreen(): JSX.Element {
   const token = window.location.pathname.split('/').pop() ?? '';
   const [error, setError] = useState('');
+  const invitation = useResource<InvitationResponse>(
+    `/api/invitations/${token}`,
+  );
   return (
     <AuthCard title="招待を受け入れる">
-      <p className="auth-description">海野制作株式会社の記事配信に参加します</p>
+      {invitation.data && (
+        <p className="auth-description">
+          {invitation.data.tenantName}の記事配信に参加します
+        </p>
+      )}
+      {invitation.error && <p className="field-error">{invitation.error}</p>}
       <form
         onSubmit={async (event) => {
           event.preventDefault();
