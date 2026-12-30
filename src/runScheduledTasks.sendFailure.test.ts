@@ -164,4 +164,54 @@ describe('delivery send failures', () => {
         .first<{ status: string }>(),
     ).toEqual({ status: 'sent' });
   });
+
+  it('sends the other due deliveries when one endpoint accepts the connection and never answers', async () => {
+    const context = await createApprovedArticleContext();
+    expect((await saveIntegration(context)).status).toBe(200);
+    const firstId = await scheduleDelivery(context);
+    const revision = await context.dependencies.database
+      .prepare('SELECT id FROM revisions WHERE article_id=? AND number=1')
+      .bind(context.articleId)
+      .first<{ id: string }>();
+    const secondId = 'second-delivery-hanging-endpoint';
+    await context.dependencies.database
+      .prepare(
+        'INSERT INTO deliveries (id,article_id,channel_id,scheduled_at,status,sent_revision_id) VALUES (?,?,?,?,?,?)',
+      )
+      .bind(
+        secondId,
+        context.articleId,
+        context.channelId,
+        '2026-12-24T00:00:00.000Z',
+        'scheduled',
+        revision?.id,
+      )
+      .run();
+    let requests = 0;
+    context.dependencies.httpClient = (_url, init) => {
+      requests += 1;
+      if (requests > 1) return Promise.resolve(new Response('{}', { status: 200 }));
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () =>
+          reject(new Error('aborted')),
+        );
+      });
+    };
+
+    await expect(runScheduledTasks(context.dependencies)).resolves.toBeUndefined();
+
+    expect(requests).toBe(2);
+    expect(
+      await context.dependencies.database
+        .prepare('SELECT status FROM deliveries WHERE id=?')
+        .bind(secondId)
+        .first<{ status: string }>(),
+    ).toEqual({ status: 'sent' });
+    expect(
+      await context.dependencies.database
+        .prepare('SELECT status FROM deliveries WHERE id=?')
+        .bind(firstId)
+        .first<{ status: string }>(),
+    ).toEqual({ status: 'scheduled' });
+  }, 60_000);
 });
