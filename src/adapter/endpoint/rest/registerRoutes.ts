@@ -1458,7 +1458,7 @@ export function registerRestRoutes(
       .prepare('INSERT INTO invitations VALUES (?,?,?,?,?,?,?)')
       .bind(
         id,
-        await hash(token),
+        await sha256TokenHash(token),
         email,
         roleId,
         JSON.stringify(deliveryChannelIds),
