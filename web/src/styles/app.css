@@ -588,7 +588,7 @@ button {
     flex-wrap: wrap;
     overflow-x: visible;
   }
-  .page-header:has(.dropdown) + .url-tabs.url-tabs-wrap {
+  .web-operation-menus .page-header:has(.dropdown) + .url-tabs {
     margin-top: 56px;
   }
 }
