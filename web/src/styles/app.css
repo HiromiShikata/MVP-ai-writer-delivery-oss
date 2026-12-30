@@ -580,12 +580,12 @@ button {
   .auth-card h1 {
     font-size: 32px;
   }
-  .url-tabs {
+  .url-tabs.url-tabs-wrap {
     gap: 12px 26px;
     flex-wrap: wrap;
     overflow-x: visible;
   }
-  .page-header:has(.dropdown) + .url-tabs {
+  .page-header:has(.dropdown) + .url-tabs.url-tabs-wrap {
     margin-top: 56px;
   }
 }

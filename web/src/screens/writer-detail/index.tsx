@@ -246,7 +246,7 @@ export default function WriterDetail(): JSX.Element {
           </>
         }
       />
-      <div className="url-tabs" style={{ overflowX: 'auto' }}>
+      <div className="url-tabs url-tabs-wrap" style={{ overflowX: 'auto' }}>
         <button
           className={tab === 'style-reference-articles' ? 'selected' : ''}
           onClick={() => setParams({ tab: 'style-reference-articles' })}
