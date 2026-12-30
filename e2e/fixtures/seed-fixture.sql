@@ -4,7 +4,7 @@ INSERT INTO delivery_channels (id, tenant_id, name, reader_description)
 INSERT INTO delivery_channels (id, tenant_id, name, reader_description)
   SELECT 'ch-beta', id, 'Sample Channel Beta', 'Sample reader group B' FROM tenants WHERE slug='example-corp';
 INSERT INTO integrations (channel_id, mode, endpoint_url, credential_reference, api_token_hash)
-  VALUES ('ch-alpha', 'push', 'https://delivery.example.com/hook', NULL, NULL),
+  VALUES ('ch-alpha', 'push', 'http://127.0.0.1:9/hook', NULL, NULL),
          ('ch-beta', 'pull', NULL, NULL, '250,90,15,220,223,119,220,181,234,51,200,181,149,218,98,247:53,208,68,81,94,132,22,4,198,115,220,102,208,238,84,38,82,248,242,62,5,79,140,102,254,90,183,45,17,162,174,108');
 
 INSERT INTO roles (id, tenant_id, name, permissions, fixed)

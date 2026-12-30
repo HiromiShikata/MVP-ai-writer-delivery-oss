@@ -717,6 +717,7 @@ async function processReviews(dependencies: AppDependencies): Promise<boolean> {
   }
   return false;
 }
+const deliveryRequestTimeoutMs = 10_000;
 async function processDeliveries(dependencies: AppDependencies): Promise<void> {
   const now = dependencies.clock.now().toISOString();
   const lateCutoff = deliveryLateCutoff(dependencies.clock.now());
@@ -803,6 +804,7 @@ async function processDeliveries(dependencies: AppDependencies): Promise<void> {
           method: 'POST',
           headers,
           redirect: 'manual',
+          signal: AbortSignal.timeout(deliveryRequestTimeoutMs),
           body: JSON.stringify({
             deliveryId: delivery.id,
             deliveryChannelId: delivery.channel_id,
