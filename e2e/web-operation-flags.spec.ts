@@ -26,7 +26,7 @@ async function openNav(page: Page, label: string): Promise<void> {
   await page.getByRole('link', { name: label, exact: true }).first().click();
 }
 
-type Scenario = { title: string; run: (page: Page) => Promise<void> };
+type Scenario = { title: string; timeoutMs?: number; run: (page: Page) => Promise<void> };
 
 const offScenarios: Scenario[] = [
   {
@@ -120,6 +120,50 @@ const onScenarios: Scenario[] = [
     },
   },
   {
+    title: 'flags on: a held delivery is rescheduled, a past time is refused, and the new time is sent once',
+    timeoutMs: 420_000,
+    run: async (page) => {
+      await signInAsOwner(page);
+      await openNav(page, '配信');
+      const held = page.getByRole('row').filter({ hasText: 'Sample Article Two' });
+      await expect(held).toContainText('保留');
+      await held.getByRole('button', { name: '⋯' }).click();
+      await page.getByRole('button', { name: '送る時刻を選び直す', exact: true }).click();
+      await expect(page).toHaveURL(/deliveries\/new\?channel=ch-beta$/);
+      const picker = page.getByLabel('日時（日本時間）');
+      await picker.fill('2020-01-01T10:00');
+      await page.getByRole('button', { name: '予約する', exact: true }).click();
+      await expect(
+        page.getByText('予約の時刻は現在より後の日時で指定してください'),
+      ).toBeVisible();
+      const sendAt = new Date(Math.ceil((Date.now() + 60_000) / 60_000) * 60_000);
+      await picker.fill(new Date(sendAt.getTime() + 9 * 3_600_000).toISOString().slice(0, 16));
+      await page.getByRole('button', { name: '予約する', exact: true }).click();
+      await expect(page).toHaveURL(/tab=deliveries/);
+      const pull = () =>
+        page.request.get('/api/delivery-integration/deliveries', {
+          headers: { Authorization: 'Bearer FixtureIntegrationToken2026' },
+        });
+      const pulledIds = async () =>
+        ((await (await pull()).json()) as { items: { deliveryId: string }[] }).items.map(
+          (item) => item.deliveryId,
+        );
+      expect(await pulledIds()).not.toContain('delivery-2');
+      await expect
+        .poll(async () => (await pulledIds()).filter((id) => id === 'delivery-2').length, {
+          timeout: sendAt.getTime() - Date.now() + 60_000,
+          intervals: [5_000],
+        })
+        .toBe(1);
+      const sent = await page.request.put(
+        '/api/delivery-integration/deliveries/delivery-2/sent',
+        { headers: { Authorization: 'Bearer FixtureIntegrationToken2026' } },
+      );
+      expect(sent.status()).toBe(204);
+      expect(await pulledIds()).not.toContain('delivery-2');
+    },
+  },
+  {
     title: 'flags on: user CSV import previews and commits a row',
     run: async (page) => {
       await signInAsOwner(page);
@@ -171,6 +215,7 @@ const scenarios: Scenario[] = flag === 'on' ? onScenarios : offScenarios;
 test.describe(`web operation flags ${flag} (tenant ${TENANT})`, () => {
   for (const scenario of scenarios) {
     test(scenario.title, async ({ page }) => {
+      if (scenario.timeoutMs) test.setTimeout(scenario.timeoutMs);
       await scenario.run(page);
     });
   }
