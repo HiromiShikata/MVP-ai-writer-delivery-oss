@@ -263,6 +263,9 @@ describe('writer detail screen', () => {
     expect(
       screen.queryByRole('button', { name: '記事を登録' }),
     ).not.toBeInTheDocument();
+    const flagOffTabs = document.querySelector('.url-tabs');
+    expect(flagOffTabs).not.toBeNull();
+    expect(flagOffTabs).not.toHaveClass('url-tabs-wrap');
     cleanup();
     installFetch(
       {

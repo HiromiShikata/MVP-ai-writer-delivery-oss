@@ -77,6 +77,19 @@ describe('source material detail screen', () => {
     );
   });
 
+  it('shows the import time in Japan Standard Time', async () => {
+    installFetch(new Response(null, { status: 204 }));
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/source-materials/material-1',
+    );
+    render(<App />);
+
+    await waitRendered(() => screen.getByText(material.body));
+    expect(screen.getByText(/2026\/12\/27 9:00/)).toBeInTheDocument();
+  });
+
   it('deletes the source material and navigates to the tenant material list', async () => {
     const fetchMock = installFetch(new Response(null, { status: 204 }));
     window.history.pushState(

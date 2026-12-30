@@ -6,6 +6,7 @@ import { useResource } from '../../lib/useResource';
 import { apiRequest } from '../../lib/api';
 import { ConfirmDialog, LoadingView, ErrorView } from '../../components/Shared';
 import { useSession } from '../../lib/useSession';
+import { formatDateJst } from '../../lib/date';
 import { useState } from 'react';
 type SourceMaterial = {
   title: string;
@@ -54,7 +55,7 @@ export default function SourceMaterialDetail(): JSX.Element {
         </p>
         <p>{material.body}</p>
         <p>
-          <strong>取り込み日時</strong> {material.importedAt}
+          <strong>取り込み日時</strong> {formatDateJst(material.importedAt)}
         </p>
         <Button
           onClick={() =>
