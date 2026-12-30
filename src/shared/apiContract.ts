@@ -53,6 +53,7 @@ export const invitationResponseSchema = z.object({
   tenantName: z.string(),
   roleName: z.string(),
 });
+export type InvitationResponse = z.infer<typeof invitationResponseSchema>;
 export const invitationAcceptanceSchema = z.object({
   name: z.string().min(1),
   password: z.string().min(12),

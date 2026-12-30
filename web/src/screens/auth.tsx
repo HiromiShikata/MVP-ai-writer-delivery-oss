@@ -2,8 +2,12 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, Input } from '../components/ui';
 import { apiRequest } from '../lib/api';
-import type { SessionResponse } from '../../../src/shared/apiContract';
+import type {
+  InvitationResponse,
+  SessionResponse,
+} from '../../../src/shared/apiContract';
 import { FormField } from '../components/Shared';
+import { useResource } from '../lib/useResource';
 function AuthCard({
   title,
   children,
@@ -166,37 +170,32 @@ export function PasswordResetConfirmScreen(): JSX.Element {
     </AuthCard>
   );
 }
-export function InvitationAcceptanceScreen(): JSX.Element {
-  const token = window.location.pathname.split('/').pop() ?? '';
-  const [error, setError] = useState('');
+export type InvitationAcceptanceValues = { name: string; password: string };
+export function InvitationAcceptancePresentation({
+  tenantName,
+  loadError,
+  error,
+  onAccept,
+}: {
+  tenantName: string | null;
+  loadError: string;
+  error: string;
+  onAccept: (values: InvitationAcceptanceValues) => void;
+}): JSX.Element {
   return (
     <AuthCard title="招待を受け入れる">
-      <p className="auth-description">海野制作株式会社の記事配信に参加します</p>
+      {tenantName && (
+        <p className="auth-description">{tenantName}の記事配信に参加します</p>
+      )}
+      {loadError && <p className="field-error">{loadError}</p>}
       <form
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
           const values = Object.fromEntries(new FormData(event.currentTarget));
-          if (String(values.password).length < 12) {
-            setError('パスワードは12文字以上で入力してください');
-            return;
-          }
-          try {
-            await apiRequest(`/api/invitations/${token}/acceptance`, {
-              method: 'POST',
-              body: JSON.stringify({
-                name: values.name,
-                password: values.password,
-              }),
-            });
-            const session = await apiRequest<SessionResponse>('/api/session');
-            window.location.href = routeAfterAuthentication(session);
-          } catch (reason) {
-            setError(
-              reason instanceof Error
-                ? reason.message
-                : '招待の受け入れに失敗しました',
-            );
-          }
+          onAccept({
+            name: String(values.name),
+            password: String(values.password),
+          });
         }}
       >
         <FormField label="名前">
@@ -211,5 +210,42 @@ export function InvitationAcceptanceScreen(): JSX.Element {
         </Button>
       </form>
     </AuthCard>
+  );
+}
+export function InvitationAcceptanceScreen(): JSX.Element {
+  const token = window.location.pathname.split('/').pop() ?? '';
+  const [error, setError] = useState('');
+  const invitation = useResource<InvitationResponse>(
+    `/api/invitations/${token}`,
+  );
+  return (
+    <InvitationAcceptancePresentation
+      tenantName={invitation.data?.tenantName ?? null}
+      loadError={invitation.error ?? ''}
+      error={error}
+      onAccept={async (values) => {
+        if (values.password.length < 12) {
+          setError('パスワードは12文字以上で入力してください');
+          return;
+        }
+        try {
+          await apiRequest(`/api/invitations/${token}/acceptance`, {
+            method: 'POST',
+            body: JSON.stringify({
+              name: values.name,
+              password: values.password,
+            }),
+          });
+          const session = await apiRequest<SessionResponse>('/api/session');
+          window.location.href = routeAfterAuthentication(session);
+        } catch (reason) {
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : '招待の受け入れに失敗しました',
+          );
+        }
+      }}
+    />
   );
 }
