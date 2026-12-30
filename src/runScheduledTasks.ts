@@ -790,22 +790,42 @@ async function processDeliveries(dependencies: AppDependencies): Promise<void> {
       )
         headers.Authorization = `Bearer ${credential.token}`;
     }
-    const response = await dependencies.httpClient(
-      String(integration.endpoint_url),
-      {
-        method: 'POST',
-        headers,
-        redirect: 'manual',
-        body: JSON.stringify({
-          deliveryId: delivery.id,
-          deliveryChannelId: delivery.channel_id,
-          scheduledAt: delivery.scheduled_at,
-          title: latest.title,
-          body: latest.body,
-        }),
-      },
-    );
-    if (response.ok) {
+    let response: Response | null = null;
+    try {
+      response = await dependencies.httpClient(
+        String(integration.endpoint_url),
+        {
+          method: 'POST',
+          headers,
+          redirect: 'manual',
+          body: JSON.stringify({
+            deliveryId: delivery.id,
+            deliveryChannelId: delivery.channel_id,
+            scheduledAt: delivery.scheduled_at,
+            title: latest.title,
+            body: latest.body,
+          }),
+        },
+      );
+    } catch (error) {
+      console.error(error);
+      try {
+        const detail =
+          error instanceof Error ? (error.stack ?? error.message) : String(error);
+        await recordOperatorErrorReport(
+          dependencies.database,
+          dependencies.clock,
+          {
+            source: 'scheduled-task',
+            summary: 'Scheduled task failed',
+            detail,
+          },
+        );
+      } catch (recordError) {
+        console.error(recordError);
+      }
+    }
+    if (response?.ok) {
       await dependencies.database
         .prepare(
           'UPDATE deliveries SET status="sent",sent_revision_id=?,lease_until=NULL WHERE id=?',
