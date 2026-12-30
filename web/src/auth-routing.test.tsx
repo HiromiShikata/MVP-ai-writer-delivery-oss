@@ -185,3 +185,58 @@ describe('authentication routing', () => {
     },
   );
 });
+
+describe('invitation acceptance company name', () => {
+  function installInvitationFetch(status: number, body: unknown) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = new URL(String(input), 'https://writer.example.test')
+          .pathname;
+        return new Response(
+          JSON.stringify(
+            path === '/api/invitations/invitation-token' ? body : {},
+          ),
+          { status, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
+  }
+
+  it('shows the name of the tenant that sent the invitation', async () => {
+    installLocation('/invitations/invitation-token');
+    installInvitationFetch(200, {
+      email: 'invitee@example-corp.invalid',
+      tenantName: '架空制作株式会社',
+      roleName: 'editor',
+    });
+    render(<InvitationAcceptanceScreen />);
+    await waitRendered(() =>
+      screen.getByText('架空制作株式会社の記事配信に参加します'),
+    );
+  });
+
+  it('does not show a fixed company name for an invitation from another tenant', async () => {
+    installLocation('/invitations/invitation-token');
+    installInvitationFetch(200, {
+      email: 'invitee@example-corp.invalid',
+      tenantName: 'ほかの架空制作株式会社',
+      roleName: 'editor',
+    });
+    render(<InvitationAcceptanceScreen />);
+    await waitRendered(() =>
+      screen.getByText('ほかの架空制作株式会社の記事配信に参加します'),
+    );
+    expect(screen.queryByText(/海野制作株式会社/)).toBeNull();
+  });
+
+  it('shows the not-found message and no company name when the invitation is missing or expired', async () => {
+    installLocation('/invitations/invitation-token');
+    installInvitationFetch(404, {
+      error: { message: '招待が見つかりません' },
+    });
+    render(<InvitationAcceptanceScreen />);
+    await waitRendered(() => screen.getByText('招待が見つかりません'));
+    expect(screen.queryByText(/記事配信に参加します/)).toBeNull();
+  });
+});
