@@ -10,7 +10,7 @@ type SessionContextValue = {
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
 };
-const SessionContext = createContext<SessionContextValue | null>(null);
+export const SessionContext = createContext<SessionContextValue | null>(null);
 export function SessionProvider({
   children,
 }: {
