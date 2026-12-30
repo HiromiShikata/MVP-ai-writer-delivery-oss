@@ -1,7 +1,5 @@
 import { defineConfig } from 'playwright/test';
 
-// The web operation flags are read by e2e/support/start-worker.mjs from E2E_WEB_OPERATION_FLAGS
-// (on or off). Nothing here or in the repository's wrangler.toml changes between the two runs.
 const port = Number(process.env.E2E_PORT ?? 8931);
 const baseURL = `http://127.0.0.1:${port}`;
 

@@ -1,8 +1,5 @@
 import { expect, test, type Page } from 'playwright/test';
 
-// Golden paths of the feature-flag-gated web operations. The same file runs with the flags
-// OFF and ON; E2E_WEB_OPERATION_FLAGS selects which scenario set is registered. The worker
-// flags come from e2e/support/start-worker.mjs, so no repository file changes between runs.
 const flag = process.env.E2E_WEB_OPERATION_FLAGS;
 if (flag !== 'on' && flag !== 'off') {
   throw new Error('E2E_WEB_OPERATION_FLAGS must be "on" or "off"');

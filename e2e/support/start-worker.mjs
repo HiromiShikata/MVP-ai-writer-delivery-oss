@@ -1,6 +1,3 @@
-// Starts the local Worker for the e2e suite (Playwright webServer command).
-// Each start uses a fresh D1 state in a temp directory, the fictional fixture, a web build,
-// and the web operation flags taken from E2E_WEB_OPERATION_FLAGS (no repository file is edited).
 import console from 'node:console';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -14,8 +11,6 @@ const bin = (name) => join(root, 'node_modules', '.bin', name);
 const port = process.env.E2E_PORT ?? '8931';
 const flags = process.env.E2E_WEB_OPERATION_FLAGS;
 
-// off: no overrides, so the wrangler.toml values (both false) apply.
-// on: both flags overridden for this worker process only.
 const flagVars = {
   off: [],
   on: [
@@ -30,7 +25,6 @@ if (!Object.hasOwn(flagVars, flags)) {
   process.exit(2);
 }
 
-// Fictional accounts only; these values are used for the local D1 bootstrap.
 const bootstrapEnv = {
   SUPER_ADMIN_EMAIL: 'admin@example.com',
   SUPER_ADMIN_NAME: 'Sample Admin',
