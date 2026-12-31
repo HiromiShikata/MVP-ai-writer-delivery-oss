@@ -2794,19 +2794,18 @@ export function registerRestRoutes(
       'SELECT * FROM style_guides WHERE writer_id=? ORDER BY version DESC',
       writerId,
     );
-    // The same choice as the scheduled article generation: the newest confirmed guide, else the newest guide.
-    const used =
+    const generationStyleGuide =
       styleGuides.find((guide) => guide.status === 'confirmed') ??
       styleGuides[0];
     return {
       writer: writer
         ? { id: writer.id, name: writer.name, persona: writer.persona }
         : null,
-      styleGuide: used
+      styleGuide: generationStyleGuide
         ? {
-            version: Number(used.version),
-            status: String(used.status),
-            items: JSON.parse(String(used.items)),
+            version: Number(generationStyleGuide.version),
+            status: String(generationStyleGuide.status),
+            items: JSON.parse(String(generationStyleGuide.items)),
           }
         : null,
     };
