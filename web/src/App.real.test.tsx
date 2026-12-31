@@ -579,7 +579,7 @@ describe('approved application URLs against the real D1 application', () => {
       `/${tenantSlug}/articles/${context.articleId}/deliveries/new`,
     );
     await selectField('デリバリーチャネル', context.channelId);
-    await changeField('日時（UTC）', '2026-12-31T12:00');
+    await changeField('日時（日本時間）', '2026-12-31T12:00');
     fireEvent.click(renderedScreen().getByRole('button', { name: '予約する' }));
     await waitRendered(async () => {
       const detail = await readJson<{ deliveries: { status: string }[] }>(

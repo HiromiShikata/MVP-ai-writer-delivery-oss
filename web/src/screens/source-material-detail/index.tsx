@@ -4,7 +4,9 @@ import { useTenantSlug } from '../../lib/useTenantSlug';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useResource } from '../../lib/useResource';
 import { apiRequest } from '../../lib/api';
-import { LoadingView, ErrorView } from '../../components/Shared';
+import { ConfirmDialog, LoadingView, ErrorView } from '../../components/Shared';
+import { useSession } from '../../lib/useSession';
+import { formatDateJst } from '../../lib/date';
 import { useState } from 'react';
 type SourceMaterial = {
   title: string;
@@ -18,6 +20,8 @@ export default function SourceMaterialDetail(): JSX.Element {
   const { id } = useParams();
   const navigate = useNavigate();
   const [deletionError, setDeletionError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const { featureFlags } = useSession();
   const resource = useResource<SourceMaterial>(
     `/api/tenants/${tenantSlug}/source-materials/${id}`,
   );
@@ -27,6 +31,7 @@ export default function SourceMaterialDetail(): JSX.Element {
   const material = resource.data;
   const deleteMaterial = async () => {
     setDeletionError(null);
+    setConfirming(false);
     try {
       await apiRequest(`/api/tenants/${tenantSlug}/source-materials/${id}`, {
         method: 'DELETE',
@@ -50,10 +55,26 @@ export default function SourceMaterialDetail(): JSX.Element {
         </p>
         <p>{material.body}</p>
         <p>
-          <strong>取り込み日時</strong> {material.importedAt}
+          <strong>取り込み日時</strong> {formatDateJst(material.importedAt)}
         </p>
-        <Button onClick={() => void deleteMaterial()}>削除</Button>
+        <Button
+          onClick={() =>
+            featureFlags.webOperationMenusEnabled
+              ? setConfirming(true)
+              : void deleteMaterial()
+          }
+        >
+          削除
+        </Button>
       </DetailCard>
+      {confirming && (
+        <ConfirmDialog
+          title="素材を削除"
+          message="この素材を削除しますか？"
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => void deleteMaterial()}
+        />
+      )}
     </DetailLayout>
   );
 }

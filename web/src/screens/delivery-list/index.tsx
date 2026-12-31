@@ -1,13 +1,24 @@
-import { useSearchParams } from 'react-router-dom';
-import { Button, Card, CardContent, CardHeader } from '../../components/ui';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { formatDateJst } from '../../lib/date';
+import { useState } from 'react';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  DropdownMenu,
+} from '../../components/ui';
 import {
   PageHeader,
   LoadingView,
   ErrorView,
+  ConfirmDialog,
   ResponsiveTable,
 } from '../../components/Shared';
 import { useTenantSlug } from '../../lib/useTenantSlug';
 import { useResource } from '../../lib/useResource';
+import { useSession } from '../../lib/useSession';
+import { cancelDelivery } from './adapter/repository/cancelDelivery';
 type Delivery = {
   deliveryId: string;
   articleId: string;
@@ -21,8 +32,12 @@ type DeliveryListResponse = { items: Delivery[]; total: number };
 export default function DeliveryList(): JSX.Element {
   const tenantSlug = useTenantSlug();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const view = params.get('view') ?? 'list';
   const month = params.get('month') ?? '2026-12';
+  const { featureFlags } = useSession();
+  const [cancelTarget, setCancelTarget] = useState<Delivery | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const resource = useResource<DeliveryListResponse>(
     `/api/tenants/${tenantSlug}/deliveries`,
   );
@@ -33,6 +48,21 @@ export default function DeliveryList(): JSX.Element {
   if (resource.error)
     return <ErrorView message={resource.error} onRetry={resource.reload} />;
   const deliveries = resource.data?.items ?? [];
+  const confirmCancel = async () => {
+    if (!cancelTarget) return;
+    try {
+      await cancelDelivery(tenantSlug, cancelTarget.deliveryId);
+      setCancelTarget(null);
+      setCancelError(null);
+      resource.reload({ silent: true });
+    } catch (requestError) {
+      setCancelError(
+        requestError instanceof Error
+          ? requestError.message
+          : '配信を取り消せません',
+      );
+    }
+  };
   return (
     <>
       <PageHeader
@@ -60,7 +90,11 @@ export default function DeliveryList(): JSX.Element {
         <CardContent>
           {deliveries.length ? (
             <ResponsiveTable
-              headers={['記事', 'チャネル', '予約日時', '状態']}
+              headers={
+                featureFlags.webOperationMenusEnabled
+                  ? ['記事', 'チャネル', '予約日時', '状態', '操作']
+                  : ['記事', 'チャネル', '予約日時', '状態']
+              }
               rows={deliveries.map((delivery) => [
                 delivery.articleTitle ?? delivery.articleId,
                 delivery.channelName ??
@@ -68,8 +102,40 @@ export default function DeliveryList(): JSX.Element {
                     (channel) => channel.id === delivery.deliveryChannelId,
                   )?.name ??
                   delivery.deliveryChannelId,
-                delivery.scheduledAt,
+                formatDateJst(delivery.scheduledAt),
                 deliveryStatusLabel(delivery.status),
+                ...(featureFlags.webOperationMenusEnabled
+                  ? [
+                      delivery.status === 'scheduled' ||
+                      delivery.status === 'onHold' ? (
+                        <DropdownMenu
+                          key={delivery.deliveryId}
+                          label="⋯"
+                          webOperationMenusEnabled
+                        >
+                          {delivery.status === 'onHold' && (
+                            <Button
+                              onClick={() =>
+                                navigate(
+                                  `/${tenantSlug}/articles/${delivery.articleId}/deliveries/new?channel=${delivery.deliveryChannelId}`,
+                                )
+                              }
+                            >
+                              送る時刻を選び直す
+                            </Button>
+                          )}
+                          <Button
+                            onClick={() => {
+                              setCancelError(null);
+                              setCancelTarget(delivery);
+                            }}
+                          >
+                            取り消し
+                          </Button>
+                        </DropdownMenu>
+                      ) : null,
+                    ]
+                  : []),
               ])}
             />
           ) : (
@@ -85,6 +151,16 @@ export default function DeliveryList(): JSX.Element {
           onChange={(event) =>
             setParams({ view: 'calendar', month: event.target.value })
           }
+        />
+      )}
+      {cancelTarget && (
+        <ConfirmDialog
+          title="配信を取り消す"
+          message={`${cancelTarget.articleTitle ?? cancelTarget.articleId} の配信を取り消しますか？`}
+          error={cancelError ?? undefined}
+          confirmLabel="取り消す"
+          onConfirm={() => void confirmCancel()}
+          onCancel={() => setCancelTarget(null)}
         />
       )}
     </>

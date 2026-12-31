@@ -17,12 +17,18 @@ export function PageHeader({
 export function ResponsiveTable({
   headers,
   rows,
+  className,
 }: {
   headers: string[];
   rows: ReactNode[][];
+  className?: string;
 }): JSX.Element {
   return (
-    <div className="responsive-table">
+    <div
+      className={
+        className ? `responsive-table ${className}` : 'responsive-table'
+      }
+    >
       <table>
         <thead>
           <tr>
@@ -124,11 +130,15 @@ export function FormField({
 export function ConfirmDialog({
   title,
   message,
+  error,
+  confirmLabel = '確認',
   onConfirm,
   onCancel,
 }: {
   title: string;
   message: string;
+  error?: string;
+  confirmLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }): JSX.Element {
@@ -137,10 +147,11 @@ export function ConfirmDialog({
       <div className="dialog">
         <h2>{title}</h2>
         <p>{message}</p>
+        {error && <p className="field-error">{error}</p>}
         <div className="dialog-actions">
           <Button onClick={onCancel}>キャンセル</Button>
           <Button variant="primary" onClick={onConfirm}>
-            確認
+            {confirmLabel}
           </Button>
         </div>
       </div>

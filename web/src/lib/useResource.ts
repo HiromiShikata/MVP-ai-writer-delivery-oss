@@ -4,18 +4,28 @@ export function useResource<T>(path: string): {
   data: T | null;
   loading: boolean;
   error: string | null;
-  reload: () => void;
+  reload: (options?: { silent?: boolean }) => void;
 } {
   const [state, setState] = useState<{
     data: T | null;
     loading: boolean;
     error: string | null;
   }>({ data: null, loading: true, error: null });
-  const [version, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion((value) => value + 1), []);
+  const [request, setRequest] = useState({ version: 0, silent: false });
+  const reload = useCallback((options?: { silent?: boolean }) => {
+    setRequest((current) => ({
+      version: current.version + 1,
+      silent: options?.silent ?? false,
+    }));
+  }, []);
   useEffect(() => {
     let active = true;
-    setState({ data: null, loading: true, error: null });
+    setState((current) => ({
+      ...current,
+      data: request.silent ? current.data : null,
+      loading: !request.silent,
+      error: null,
+    }));
     apiRequest<T>(path)
       .then((data) => active && setState({ data, loading: false, error: null }))
       .catch(
@@ -31,6 +41,6 @@ export function useResource<T>(path: string): {
     return () => {
       active = false;
     };
-  }, [path, version]);
+  }, [path, request]);
   return { ...state, reload };
 }

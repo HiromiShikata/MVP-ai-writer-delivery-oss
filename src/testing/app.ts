@@ -159,6 +159,7 @@ export async function createTestingApp(
     httpResponses?: Response[];
     articleDeliveryEnabled?: boolean;
     selfSignupEnabled?: boolean;
+    webOperationMenusEnabled?: boolean;
     databaseSnapshot?: DatabaseSnapshot;
     attemptLimiters?: AttemptLimiters;
     attemptLimitsDisabled?: boolean;
@@ -230,6 +231,7 @@ export async function createTestingApp(
     },
     articleDeliveryEnabled: options.articleDeliveryEnabled ?? true,
     selfSignupEnabled: options.selfSignupEnabled ?? false,
+    webOperationMenusEnabled: options.webOperationMenusEnabled ?? true,
     attemptLimiters: options.attemptLimiters,
     attemptLimitsDisabled:
       options.attemptLimitsDisabled ?? options.attemptLimiters === undefined,

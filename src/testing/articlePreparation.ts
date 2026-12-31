@@ -12,6 +12,7 @@ export type ArticleSetupOptions = {
   reviewSeverities?: number[] | number[][];
   articleDeliveryEnabled?: boolean;
   selfSignupEnabled?: boolean;
+  webOperationMenusEnabled?: boolean;
 };
 
 export type ArticleSetupContext = Awaited<ReturnType<typeof createTestingApp>>;

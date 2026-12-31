@@ -1,6 +1,6 @@
 import { useTenantSlug } from '../../lib/useTenantSlug';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, FormField } from '../../components/Shared';
 import {
   Button,
@@ -18,6 +18,8 @@ export default function ArticleDeliveryNew(): JSX.Element {
   const tenantSlug = useTenantSlug();
   const { id = 'article-1' } = useParams();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const channelParam = params.get('channel') ?? '';
   const channels = useResource<{ items: { id: string; name: string }[] }>(
     `/api/tenants/${tenantSlug}/delivery-channels`,
   );
@@ -27,7 +29,7 @@ export default function ArticleDeliveryNew(): JSX.Element {
   });
   const [error, setError] = useState('');
   const selectedChannelId =
-    form.deliveryChannelId || channels.data?.items[0]?.id || '';
+    form.deliveryChannelId || channelParam || channels.data?.items[0]?.id || '';
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!form.scheduledAt) {
@@ -40,7 +42,7 @@ export default function ArticleDeliveryNew(): JSX.Element {
         body: JSON.stringify({
           ...form,
           deliveryChannelId: selectedChannelId,
-          scheduledAt: new Date(form.scheduledAt).toISOString(),
+          scheduledAt: new Date(`${form.scheduledAt}:00+09:00`).toISOString(),
         }),
       });
       navigate(`/${tenantSlug}/articles/${id}?tab=deliveries`);
@@ -81,7 +83,7 @@ export default function ArticleDeliveryNew(): JSX.Element {
                 ))}
               </Select>
             </FormField>
-            <FormField label="日時（UTC）">
+            <FormField label="日時（日本時間）">
               <Input
                 type="datetime-local"
                 value={form.scheduledAt}

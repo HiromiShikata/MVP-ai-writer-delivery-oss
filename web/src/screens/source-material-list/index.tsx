@@ -8,6 +8,7 @@ import {
 } from '../../components/Shared';
 import { useTenantSlug } from '../../lib/useTenantSlug';
 import { useResource } from '../../lib/useResource';
+import { formatDateJst } from '../../lib/date';
 type SourceMaterial = {
   id: string;
   kind: string;
@@ -52,7 +53,7 @@ export default function SourceMaterialList(): JSX.Element {
                 {material.title}
               </Link>,
               material.kind,
-              material.importedAt,
+              formatDateJst(material.importedAt),
               <Link
                 key={`${material.id}-open`}
                 to={`/${tenantSlug}/source-materials/${material.id}`}

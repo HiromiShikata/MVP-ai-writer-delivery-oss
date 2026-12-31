@@ -1,11 +1,18 @@
 import { Hono } from 'hono';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { Clock } from '../../../domain/usecase/adapter-interface/Clock';
+import { decideDeliveryCancel } from '../../../domain/usecase/DeliveryCancel';
+import type { DeliveryStatus } from '../../../domain/entity/Delivery';
+import { planUserCsvImport } from '../../../domain/usecase/planUserCsvImport';
+import { planDeliveryChannelCsvImport } from '../../../domain/usecase/planDeliveryChannelCsvImport';
 import {
   hash,
   verifyPassword,
 } from '../../repository/D1InitialAccountBootstrap';
-import { permissionCodes } from '../../../shared/apiContract';
+import {
+  deliveryStatusUpdateRequestSchema,
+  permissionCodes,
+} from '../../../shared/apiContract';
 import type { AppDependencies } from '../../../appDependencies';
 import {
   AttemptLimitUnavailableError,
@@ -473,9 +480,21 @@ export function registerRestRoutes(
         new Date(dependencies.clock.now().getTime() + 86400000).toISOString(),
       )
       .run();
-    return responseWithCookie({ user: await sessionUser(user) }, 200, token);
+    return responseWithCookie(
+      {
+        user: await sessionUser(user),
+        featureFlags: {
+          webOperationMenusEnabled: dependencies.webOperationMenusEnabled,
+        },
+      },
+      200,
+      token,
+    );
   });
-  const sessionUser = async (user: Record<string, unknown>) => {
+  const sessionUser = async (
+    user: Record<string, unknown>,
+    csvBulkImportEnabled = false,
+  ) => {
     const roleRows = await list(
       db,
       'SELECT r.name,r.permissions,r.tenant_id,r.fixed FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=? AND ur.status="active"',
@@ -534,12 +553,20 @@ export function registerRestRoutes(
       email: String(user.email),
       isSuperAdmin: isSuper,
       tenants,
+      csvBulkImportEnabled,
     };
   };
   app.get('/api/session', async (context) => {
     const user = await userFromRequest(context.req.raw);
+    const csvBulkImportEnabled = isCsvBulkImportEnabled(context);
     return user
-      ? json({ user: await sessionUser(user) })
+      ? json({
+          user: await sessionUser(user, csvBulkImportEnabled),
+          csvBulkImportEnabled,
+          featureFlags: {
+            webOperationMenusEnabled: dependencies.webOperationMenusEnabled,
+          },
+        })
       : error('unauthorized', 'ログインが必要です', 401);
   });
   app.delete('/api/session', async (context) => {
@@ -631,6 +658,15 @@ export function registerRestRoutes(
       String(body.password).length < 12
     )
       return error('notFound', '招待が見つかりません', 404);
+    if (
+      isCsvBulkImportEnabled(context) &&
+      (await one(db, 'SELECT id FROM users WHERE email=?', invitation.email))
+    )
+      return error(
+        'emailInUse',
+        'このメールアドレスは別のテナントのアカウントで使われているため参加できません',
+        409,
+      );
     const userId = newId();
     const token = newId();
     await db.batch([
@@ -860,6 +896,51 @@ export function registerRestRoutes(
       })),
       total: rows.length,
     });
+  });
+  app.put('/api/tenants/:slug/deliveries/:id/status', async (context) => {
+    if (!dependencies.webOperationMenusEnabled) return context.notFound();
+    const guard = await tenantGuard(
+      context.req.raw,
+      context.req.param('slug'),
+      'deliveryScheduling',
+    );
+    if ('response' in guard) return guard.response;
+    const body = deliveryStatusUpdateRequestSchema.safeParse(
+      await parseBody(context.req.raw),
+    );
+    if (!body.success)
+      return error('invalidRequest', '入力内容が不正です', 400);
+    const delivery = await one(
+      db,
+      'SELECT d.id,d.channel_id,d.status FROM deliveries d JOIN articles a ON a.id=d.article_id JOIN series s ON s.id=a.series_id WHERE d.id=? AND s.tenant_id=?',
+      context.req.param('id'),
+      guard.tenant.id,
+    );
+    if (
+      !delivery ||
+      !(await canSeeChannel(
+        String(guard.user.id),
+        String(guard.tenant.id),
+        String(delivery.channel_id),
+      ))
+    )
+      return error('notFound', '配信が見つかりません', 404);
+    const decision = decideDeliveryCancel(
+      String(delivery.status) as DeliveryStatus,
+    );
+    if (decision === 'refused')
+      return error('conflict', '予約済みの配信だけ取り消せます', 409);
+    if (decision === 'cancel') {
+      const result = await db
+        .prepare(
+          'UPDATE deliveries SET status="canceled" WHERE id=? AND status IN ("scheduled","onHold")',
+        )
+        .bind(delivery.id)
+        .run();
+      if (result.meta.changes !== 1)
+        return error('conflict', '予約済みの配信だけ取り消せます', 409);
+    }
+    return new Response(null, { status: 204 });
   });
   app.get('/api/tenants/:slug/users/:id', async (context) => {
     const guard = await tenantGuard(
@@ -1100,7 +1181,10 @@ export function registerRestRoutes(
       );
       if ('response' in guard) return guard.response;
       const requestedResourceId =
-        table === 'roles' && context.req.param('id') === 'owner-role'
+        table === 'roles' &&
+        (context.req.param('id') === 'owner-role' ||
+          (dependencies.webOperationMenusEnabled &&
+            context.req.param('id') === 'owner'))
           ? await one(
               db,
               'SELECT id FROM roles WHERE fixed=1 AND tenant_id=?',
@@ -1154,7 +1238,7 @@ export function registerRestRoutes(
           body: resource.body,
           importedAt: resource.imported_at,
         });
-      if (table === 'writers')
+      if (table === 'writers' && !dependencies.webOperationMenusEnabled)
         return json({
           writer: resource,
           styleReferenceArticles: await list(
@@ -1169,6 +1253,51 @@ export function registerRestRoutes(
           ),
           styleGuideJob: null,
         });
+      if (table === 'writers') {
+        const styleGuides = await list(
+          db,
+          'SELECT * FROM style_guides WHERE writer_id=? ORDER BY version DESC',
+          resource.id,
+        );
+        const guidesWithJobs = await Promise.all(
+          styleGuides.map(async (guide) => {
+            if (guide.status !== 'draft')
+              return { ...guide, styleGuideJob: null };
+            const job = await one(
+              db,
+              'SELECT status,attempts FROM llm_jobs WHERE job_key=?',
+              `styleGuide:${guide.id}`,
+            );
+            if (!job) return { ...guide, styleGuideJob: null };
+            const status =
+              job.status === 'failed' && Number(job.attempts) < 3
+                ? 'pending'
+                : String(job.status);
+            return { ...guide, styleGuideJob: { status } };
+          }),
+        );
+        return json({
+          writer: resource,
+          styleReferenceArticles: await list(
+            db,
+            'SELECT * FROM style_references WHERE writer_id=?',
+            resource.id,
+          ),
+          styleGuides: guidesWithJobs,
+        });
+      }
+      if (table === 'roles') {
+        const permissions = JSON.parse(String(resource.permissions));
+        if (dependencies.webOperationMenusEnabled)
+          return json({
+            id: resource.id,
+            name: resource.name,
+            permissions,
+            fixed: Boolean(resource.fixed),
+            tenantId: resource.tenant_id,
+          });
+        return json({ ...resource, permissions });
+      }
       return json(resource);
     });
     app.post(`/api/tenants/:slug/${path}`, async (context) => {
@@ -1326,6 +1455,273 @@ export function registerRestRoutes(
       fixed: false,
     });
   });
+  const csvImportRowLimit = 500;
+  const isCsvBulkImportEnabled = (context: { env: unknown }) =>
+    (context.env as Record<string, unknown> | undefined)
+      ?.CSV_BULK_IMPORT_ENABLED === 'true' ||
+    dependencies.secrets.CSV_BULK_IMPORT_ENABLED === 'true';
+  const createCsvUserInvitation = async (
+    email: string,
+    roleId: string,
+    deliveryChannelIds: string[],
+  ): Promise<{ id: string; mailDelivered: boolean }> => {
+    const id = newId(),
+      token = newId();
+    await db
+      .prepare('INSERT INTO invitations VALUES (?,?,?,?,?,?,?)')
+      .bind(
+        id,
+        await sha256TokenHash(token),
+        email,
+        roleId,
+        JSON.stringify(deliveryChannelIds),
+        new Date(dependencies.clock.now().getTime() + 604800000).toISOString(),
+        'pending',
+      )
+      .run();
+    try {
+      await dependencies.mailSender.send({
+        to: email,
+        subject: '招待',
+        text: `${dependencies.appBaseUrl}/invitations/${token}`,
+      });
+      return { id, mailDelivered: true };
+    } catch (mailError) {
+      const domain = email.split('@').slice(1).join('@');
+      const message =
+        mailError instanceof Error ? mailError.message : String(mailError);
+      console.error(`CSV invitation mail failed for ${domain}: ${message}`);
+      return { id, mailDelivered: false };
+    }
+  };
+  app.post('/api/tenants/:slug/users/csv-import', async (context) => {
+    if (!isCsvBulkImportEnabled(context)) return context.notFound();
+    const guard = await tenantGuard(
+      context.req.raw,
+      context.req.param('slug'),
+      'userManagement',
+    );
+    if ('response' in guard) return guard.response;
+    const body = await parseBody(context.req.raw);
+    if (typeof body.csvText !== 'string' || typeof body.commit !== 'boolean')
+      return error('invalidRequest', '入力内容が不正です', 400);
+    const tenantId = String(guard.tenant.id);
+    const roles = await list(
+      db,
+      'SELECT id,name FROM roles WHERE tenant_id=?',
+      tenantId,
+    );
+    const channels = await list(
+      db,
+      'SELECT id,name FROM delivery_channels WHERE tenant_id=?',
+      tenantId,
+    );
+    const users = await list(
+      db,
+      'SELECT u.id,u.email,EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.tenant_id=?) AS in_tenant FROM users u',
+      tenantId,
+    );
+    const plan = planUserCsvImport(body.csvText, {
+      roles: roles.map((row) => ({
+        id: String(row.id),
+        name: String(row.name),
+      })),
+      deliveryChannels: channels.map((row) => ({
+        id: String(row.id),
+        name: String(row.name),
+      })),
+      existingUsers: users.map((row) => ({
+        id: String(row.id),
+        email: String(row.email),
+        inTenant: Boolean(row.in_tenant),
+      })),
+    });
+    if (plan.headerError) return error('invalidRequest', plan.headerError, 400);
+    if (plan.rows.length > csvImportRowLimit)
+      return error(
+        'invalidRequest',
+        `1 回に登録できるのは ${csvImportRowLimit} 行までです`,
+        400,
+      );
+    let createdCount = 0,
+      updatedCount = 0,
+      mailUndeliveredCount = 0;
+    if (body.commit) {
+      for (const row of plan.rows) {
+        try {
+          if (row.outcome.kind === 'create') {
+            const invitation = await createCsvUserInvitation(
+              row.email,
+              row.outcome.roleId,
+              row.outcome.deliveryChannelIds,
+            );
+            createdCount += 1;
+            if (!invitation.mailDelivered) mailUndeliveredCount += 1;
+            await recordAudit(
+              tenantId,
+              String(guard.user.id),
+              'create',
+              'user-invitations',
+              invitation.id,
+            );
+          } else if (row.outcome.kind === 'update') {
+            const { userId, roleId, deliveryChannelIds } = row.outcome;
+            const ownerRoleId = (
+              await one(
+                db,
+                'SELECT id FROM roles WHERE fixed=1 AND tenant_id=?',
+                tenantId,
+              )
+            )?.id;
+            if (ownerRoleId !== undefined && roleId !== String(ownerRoleId)) {
+              const heldOwner = await one(
+                db,
+                'SELECT user_id FROM user_roles WHERE user_id=? AND role_id=? AND status="active"',
+                userId,
+                ownerRoleId,
+              );
+              const otherOwner = await one(
+                db,
+                'SELECT user_id FROM user_roles WHERE role_id=? AND status="active" AND user_id<>?',
+                ownerRoleId,
+                userId,
+              );
+              if (heldOwner && !otherOwner) {
+                row.outcome = {
+                  kind: 'error',
+                  message:
+                    'このユーザーは最後のオーナーのため、オーナー以外のロールに変更できません',
+                };
+                continue;
+              }
+            }
+            await db.batch([
+              db
+                .prepare(
+                  'DELETE FROM user_roles WHERE user_id=? AND role_id IN (SELECT id FROM roles WHERE tenant_id=?)',
+                )
+                .bind(userId, tenantId),
+              db
+                .prepare(
+                  'INSERT INTO user_roles (user_id,role_id,status) VALUES (?,?,?)',
+                )
+                .bind(userId, roleId, 'active'),
+              db
+                .prepare(
+                  'DELETE FROM user_channels WHERE user_id=? AND channel_id IN (SELECT id FROM delivery_channels WHERE tenant_id=?)',
+                )
+                .bind(userId, tenantId),
+              ...deliveryChannelIds.map((channelId) =>
+                db
+                  .prepare('INSERT INTO user_channels VALUES (?,?)')
+                  .bind(userId, channelId),
+              ),
+            ]);
+            updatedCount += 1;
+            await recordAudit(
+              tenantId,
+              String(guard.user.id),
+              'update',
+              'users',
+              userId,
+            );
+          }
+        } catch (writeError) {
+          const message =
+            writeError instanceof Error
+              ? writeError.message
+              : String(writeError);
+          console.error(`CSV user row ${row.line} write failed: ${message}`);
+          row.outcome = {
+            kind: 'error',
+            message: 'DB への登録に失敗しました',
+          };
+        }
+      }
+    }
+    return json({
+      committed: body.commit,
+      rows: plan.rows,
+      createdCount,
+      updatedCount,
+      errorCount: plan.rows.filter((row) => row.outcome.kind === 'error')
+        .length,
+      mailUndeliveredCount,
+    });
+  });
+  app.post(
+    '/api/tenants/:slug/delivery-channels/csv-import',
+    async (context) => {
+      if (!isCsvBulkImportEnabled(context)) return context.notFound();
+      const guard = await tenantGuard(
+        context.req.raw,
+        context.req.param('slug'),
+        'deliveryChannelManagement',
+      );
+      if ('response' in guard) return guard.response;
+      const body = await parseBody(context.req.raw);
+      if (typeof body.csvText !== 'string' || typeof body.commit !== 'boolean')
+        return error('invalidRequest', '入力内容が不正です', 400);
+      const tenantId = String(guard.tenant.id);
+      const channels = await list(
+        db,
+        'SELECT name FROM delivery_channels WHERE tenant_id=?',
+        tenantId,
+      );
+      const plan = planDeliveryChannelCsvImport(
+        body.csvText,
+        channels.map((row) => String(row.name)),
+      );
+      if (plan.headerError)
+        return error('invalidRequest', plan.headerError, 400);
+      if (plan.rows.length > csvImportRowLimit)
+        return error(
+          'invalidRequest',
+          `1 回に登録できるのは ${csvImportRowLimit} 行までです`,
+          400,
+        );
+      let createdCount = 0;
+      if (body.commit) {
+        for (const row of plan.rows) {
+          if (row.outcome.kind !== 'create') continue;
+          try {
+            const id = newId();
+            await db
+              .prepare('INSERT INTO delivery_channels VALUES (?,?,?,?)')
+              .bind(id, tenantId, row.name, row.readerDescription)
+              .run();
+            createdCount += 1;
+            await recordAudit(
+              tenantId,
+              String(guard.user.id),
+              'create',
+              'delivery_channels',
+              id,
+            );
+          } catch (writeError) {
+            const message =
+              writeError instanceof Error
+                ? writeError.message
+                : String(writeError);
+            console.error(
+              `CSV delivery channel row ${row.line} write failed: ${message}`,
+            );
+            row.outcome = {
+              kind: 'error',
+              message: 'DB への登録に失敗しました',
+            };
+          }
+        }
+      }
+      return json({
+        committed: body.commit,
+        rows: plan.rows,
+        createdCount,
+        errorCount: plan.rows.filter((row) => row.outcome.kind === 'error')
+          .length,
+      });
+    },
+  );
   app.post('/api/tenants/:slug/user-invitations', async (context) => {
     const guard = await tenantGuard(
       context.req.raw,
@@ -1827,6 +2223,15 @@ export function registerRestRoutes(
         'SELECT id,name FROM reviewers WHERE tenant_id=?',
         guard.tenant.id,
       ),
+      ...(dependencies.webOperationMenusEnabled
+        ? {
+            ...(await articleWriterAndStyleGuide(
+              article.writer_id,
+              guard.tenant.id,
+            )),
+            revisionSettings: await revisionSettingsList(article.id),
+          }
+        : {}),
     });
   });
   app.put('/api/tenants/:slug/articles/:id/approval', async (context) => {
@@ -2021,6 +2426,12 @@ export function registerRestRoutes(
         null,
         null,
       )
+      .run();
+    await db
+      .prepare(
+        'INSERT INTO revision_settings (revision_id,writer_id,writer_name,writer_persona,style_guide_version,style_guide_status,style_guide_items,channels) SELECT ?,s.writer_id,s.writer_name,s.writer_persona,s.style_guide_version,s.style_guide_status,s.style_guide_items,s.channels FROM revision_settings s JOIN revisions r ON r.id=s.revision_id WHERE r.article_id=? AND r.number=?',
+      )
+      .bind(id, context.req.param('id'), latest?.number ?? null)
       .run();
     await db
       .prepare('UPDATE articles SET status="reviewing" WHERE id=?')
@@ -2284,6 +2695,43 @@ export function registerRestRoutes(
       return json({ id, writerId: writer.id, ...body }, 201);
     },
   );
+  app.put('/api/tenants/:slug/writers/:id', async (context) => {
+    if (!dependencies.webOperationMenusEnabled) return context.notFound();
+    const guard = await tenantGuard(
+      context.req.raw,
+      context.req.param('slug'),
+      'writerManagement',
+    );
+    if ('response' in guard) return guard.response;
+    const writer = await one(
+      db,
+      'SELECT id FROM writers WHERE id=? AND tenant_id=?',
+      context.req.param('id'),
+      guard.tenant.id,
+    );
+    if (!writer) return error('notFound', 'ライターが見つかりません', 404);
+    const body = await parseBody(context.req.raw);
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const persona = typeof body.persona === 'string' ? body.persona.trim() : '';
+    if (!name || !persona)
+      return error(
+        'invalid_request',
+        'ライターの名前と人物像を入力してください',
+        400,
+      );
+    await db
+      .prepare('UPDATE writers SET name=?,persona=? WHERE id=? AND tenant_id=?')
+      .bind(name, persona, writer.id, guard.tenant.id)
+      .run();
+    await recordAudit(
+      String(guard.tenant.id),
+      String(guard.user.id),
+      'update',
+      'writer',
+      String(writer.id),
+    );
+    return json({ id: writer.id, tenantId: guard.tenant.id, name, persona });
+  });
   app.post('/api/tenants/:slug/writers/:id/style-guides', async (context) => {
     const guard = await tenantGuard(
       context.req.raw,
@@ -2354,6 +2802,61 @@ export function registerRestRoutes(
       planApprovedAt: row.plan_approved_at,
       writerName: row.writerName ?? row.writer_name,
       channelName: row.channelName ?? row.channel_names,
+    };
+  }
+  async function revisionSettingsList(articleId: unknown) {
+    const settings = await list(
+      db,
+      'SELECT s.* FROM revision_settings s JOIN revisions r ON r.id=s.revision_id WHERE r.article_id=? ORDER BY r.number',
+      articleId,
+    );
+    return settings.map((setting) => ({
+      revisionId: setting.revision_id,
+      writer: {
+        id: setting.writer_id,
+        name: setting.writer_name,
+        persona: setting.writer_persona,
+      },
+      styleGuide:
+        setting.style_guide_version === null
+          ? null
+          : {
+              version: Number(setting.style_guide_version),
+              status: setting.style_guide_status,
+              items: JSON.parse(String(setting.style_guide_items)),
+            },
+      channels: JSON.parse(String(setting.channels)),
+    }));
+  }
+  async function articleWriterAndStyleGuide(
+    writerId: unknown,
+    tenantId: unknown,
+  ) {
+    const writer = await one(
+      db,
+      'SELECT id,name,persona FROM writers WHERE id=? AND tenant_id=?',
+      writerId,
+      tenantId,
+    );
+    const styleGuides = await list(
+      db,
+      'SELECT * FROM style_guides WHERE writer_id=? ORDER BY version DESC',
+      writerId,
+    );
+    const generationStyleGuide =
+      styleGuides.find((guide) => guide.status === 'confirmed') ??
+      styleGuides[0];
+    return {
+      writer: writer
+        ? { id: writer.id, name: writer.name, persona: writer.persona }
+        : null,
+      styleGuide: generationStyleGuide
+        ? {
+            version: Number(generationStyleGuide.version),
+            status: String(generationStyleGuide.status),
+            items: JSON.parse(String(generationStyleGuide.items)),
+          }
+        : null,
     };
   }
   function articleDto(row: Record<string, unknown>) {

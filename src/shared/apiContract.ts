@@ -40,7 +40,10 @@ export const sessionUserSchema = z.object({
     }),
   ),
 });
-export const sessionResponseSchema = z.object({ user: sessionUserSchema });
+export const sessionResponseSchema = z.object({
+  user: sessionUserSchema,
+  featureFlags: z.object({ webOperationMenusEnabled: z.boolean() }),
+});
 export const loginRequestSchema = z.object({
   email: z.string().email(),
   password: z.string(),
@@ -111,6 +114,9 @@ export const deliveryChannelSchema = z.object({
 export const deliveryChannelCreateRequestSchema = z.object({
   name: z.string().min(1),
   readerDescription: z.string(),
+});
+export const deliveryStatusUpdateRequestSchema = z.object({
+  status: z.literal('canceled'),
 });
 export const integrationSchema = z.object({
   mode: z.enum(['push', 'pull']),

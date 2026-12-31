@@ -1,3 +1,4 @@
+import { formatDateJst } from '../../lib/date';
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -19,6 +20,8 @@ import {
 } from '../../components/ui';
 import { apiRequest } from '../../lib/api';
 import { useResource } from '../../lib/useResource';
+import { useSession } from '../../lib/useSession';
+import { WriterReaderPanel } from '../../components/WriterReaderPanel';
 import { useTenantSlug } from '../../lib/useTenantSlug';
 import type {
   ArticleRevision,
@@ -43,10 +46,26 @@ type ArticleDetailResponse = {
   revisions: ArticleRevision[];
   reviews: Review[];
   deliveries: Delivery[];
-  deliveryChannels: { id: string; name: string }[];
+  deliveryChannels: { id: string; name: string; readerDescription: string }[];
   reviewers: { id: string; name: string }[];
+  writer?: { id: string; name: string; persona: string } | null;
+  styleGuide?: {
+    version: number;
+    status: 'draft' | 'confirmed';
+    items: { aspect: string; policy: string; quote: string }[];
+  } | null;
+  revisionSettings?: {
+    revisionId: string;
+    writer: { id: string; name: string; persona: string };
+    styleGuide: {
+      version: number;
+      status: 'draft' | 'confirmed';
+      items: { aspect: string; policy: string; quote: string }[];
+    } | null;
+    channels: { name: string; readerDescription: string }[];
+  }[];
 };
-type TabName = 'revision' | 'reviews' | 'deliveries';
+type TabName = 'revision' | 'reviews' | 'deliveries' | 'writer';
 
 export default function ArticleDetail(): JSX.Element {
   const { id = 'article-1' } = useParams();
@@ -54,7 +73,12 @@ export default function ArticleDetail(): JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
   const query = new URLSearchParams(location.search);
-  const tab = (query.get('tab') as TabName | null) ?? 'revision';
+  const { featureFlags } = useSession();
+  const requestedTab = (query.get('tab') as TabName | null) ?? 'revision';
+  const tab =
+    requestedTab === 'writer' && !featureFlags.webOperationMenusEnabled
+      ? 'revision'
+      : requestedTab;
   const requestedRevisionNumber = Number(query.get('revision'));
   const resource = useResource<ArticleDetailResponse>(
     `/api/tenants/${tenantSlug}/articles/${id}`,
@@ -68,6 +92,11 @@ export default function ArticleDetail(): JSX.Element {
     detail?.revisions.find(
       (item) => item.number === requestedRevisionNumber,
     ) ?? detail?.revisions.at(-1);
+  const savedSetting = revision
+    ? detail?.revisionSettings?.find(
+        (setting) => setting.revisionId === revision.id,
+      )
+    : undefined;
   const changeTab = (next: string) =>
     navigate(`/${tenantSlug}/articles/${id}?tab=${next}&revision=${revision?.number ?? ''}`);
   const approve = async () => {
@@ -148,6 +177,9 @@ export default function ArticleDetail(): JSX.Element {
           { value: 'revision', label: `版 ${revision.number}` },
           { value: 'reviews', label: '版のレビュー' },
           { value: 'deliveries', label: '配信' },
+          ...(featureFlags.webOperationMenusEnabled
+            ? [{ value: 'writer', label: 'ライターと読者' }]
+            : []),
         ]}
       />
       {tab === 'revision' && (
@@ -212,6 +244,17 @@ export default function ArticleDetail(): JSX.Element {
             (review) => review.articleRevisionId === revision.id,
           )}
           reviewers={detail.reviewers}
+        />
+      )}
+      {tab === 'writer' && (
+        <WriterReaderPanel
+          tenantSlug={tenantSlug}
+          writer={savedSetting?.writer ?? detail.writer ?? null}
+          styleGuide={
+            savedSetting ? savedSetting.styleGuide : (detail.styleGuide ?? null)
+          }
+          channels={savedSetting?.channels ?? detail.deliveryChannels}
+          isCurrentSettings={!savedSetting}
         />
       )}
       {tab === 'deliveries' && (
@@ -319,7 +362,7 @@ function DeliveryPanel({
             return [
               channel.name,
               delivery?.sentArticleRevisionId ? '最新版' : '—',
-              delivery?.scheduledAt ?? '—',
+              delivery ? formatDateJst(delivery.scheduledAt) : '—',
               delivery ? (
                 <StateBadge key="status" status={delivery.status} />
               ) : (

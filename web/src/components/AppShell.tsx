@@ -60,7 +60,7 @@ const tenantNavigation = [
   },
 ] as const;
 export function AppShell({ children }: { children: ReactNode }): JSX.Element {
-  const { user, logout } = useSession();
+  const { user, logout, featureFlags } = useSession();
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -138,9 +138,19 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
       })}
     </nav>
   );
+  const menusClass = featureFlags.webOperationMenusEnabled
+    ? 'web-operation-menus'
+    : undefined;
+  const csvClass =
+    user?.csvBulkImportEnabled === true ? 'csv-bulk-import' : undefined;
   return (
     <>
-      <header className="app-header">
+      <header
+        className={cn('app-header', menusClass)}
+        style={
+          featureFlags.webOperationMenusEnabled ? { minWidth: 0 } : undefined
+        }
+      >
         <Button
           variant="ghost"
           className="hamburger"
@@ -169,7 +179,15 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
               .slice(0, 2)}
           </span>
           <details>
-            <summary>{user?.name ?? '試験 太郎'}</summary>
+            <summary
+              title={
+                featureFlags.webOperationMenusEnabled
+                  ? (user?.name ?? '試験 太郎')
+                  : undefined
+              }
+            >
+              {user?.name ?? '試験 太郎'}
+            </summary>
             <div>
               <button
                 onClick={() =>
@@ -185,7 +203,7 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
           </details>
         </div>
       </header>
-      <div className="app-layout">
+      <div className={cn('app-layout', menusClass, csvClass)}>
         {!open && <aside className="desktop-sidebar">{menu}</aside>}
         <main className="app-main">{children}</main>
       </div>

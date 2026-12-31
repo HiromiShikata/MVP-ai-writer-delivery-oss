@@ -34,5 +34,10 @@ export async function apiRequest<T>(
       response.status,
     );
   }
-  return response.status === 204 ? (null as T) : ((await response.json()) as T);
+  if (response.status === 204) return null as T;
+  if (response.status === 202) {
+    const body = await response.text();
+    return (body ? JSON.parse(body) : null) as T;
+  }
+  return (await response.json()) as T;
 }

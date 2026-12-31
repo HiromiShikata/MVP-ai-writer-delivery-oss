@@ -43,6 +43,7 @@ const worker = {
       articleDeliveryEnabled: env.ARTICLE_DELIVERY_ENABLED === 'true',
       selfSignupEnabled: env.SELF_SIGNUP_ENABLED === 'true',
       operatorNotificationEmail: String(env.OPERATOR_NOTIFICATION_EMAIL ?? ''),
+      webOperationMenusEnabled: env.WEB_OPERATION_MENUS_ENABLED === 'true',
     });
     return app.fetch(request, env, ctx);
   },
@@ -67,6 +68,7 @@ const worker = {
         appBaseUrl: String(env.APP_BASE_URL),
         secrets: worker.deliverySecrets(env),
         articleDeliveryEnabled: env.ARTICLE_DELIVERY_ENABLED === 'true',
+        webOperationMenusEnabled: env.WEB_OPERATION_MENUS_ENABLED === 'true',
         selfSignupEnabled: env.SELF_SIGNUP_ENABLED === 'true',
         operatorNotificationEmail: String(
           env.OPERATOR_NOTIFICATION_EMAIL ?? '',

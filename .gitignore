@@ -4,6 +4,8 @@ dist/
 .storybook-out/
 storybook-static/
 .storybook/storybook.lock
+test-results/
+playwright-report/
 
 .dev.vars
 .env
