@@ -183,7 +183,11 @@ describe.each([false, true])(
         .first<{ writer_id: string }>();
       const writerId = String(writerRow?.writer_id);
       const items = JSON.stringify([
-        { aspect: '語調', policy: '敬体で書く', quote: '展示会を取材しました。' },
+        {
+          aspect: '語調',
+          policy: '敬体で書く',
+          quote: '展示会を取材しました。',
+        },
       ]);
       await database
         .prepare('INSERT INTO style_guides VALUES (?,?,?,?,?)')
@@ -215,10 +219,16 @@ describe.each([false, true])(
         version: 1,
         status: 'confirmed',
         items: [
-          { aspect: '語調', policy: '敬体で書く', quote: '展示会を取材しました。' },
+          {
+            aspect: '語調',
+            policy: '敬体で書く',
+            quote: '展示会を取材しました。',
+          },
         ],
       });
-      expect(body.deliveryChannels[0]?.readerDescription).toBe('架空の読者説明');
+      expect(body.deliveryChannels[0]?.readerDescription).toBe(
+        '架空の読者説明',
+      );
     });
   },
 );

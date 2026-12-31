@@ -116,16 +116,23 @@ describe('article detail writer and reader view', () => {
     await user.click(screen.getByRole('button', { name: 'ライターと読者' }));
 
     const writerLink = screen.getByRole('link', { name: '架空制作ライター' });
-    expect(writerLink).toHaveAttribute('href', '/example-corp/writers/writer-1');
+    expect(writerLink).toHaveAttribute(
+      'href',
+      '/example-corp/writers/writer-1',
+    );
     expect(screen.getByText('展示会の学びを伝える')).toBeInTheDocument();
     expect(screen.getByText('版 2')).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: '語調' })).toBeInTheDocument();
-    expect(screen.getByRole('cell', { name: '敬体で書く' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('cell', { name: '敬体で書く' }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('cell', { name: '展示会を取材しました。' }),
     ).toBeInTheDocument();
     expect(screen.getByText('架空の読者説明')).toBeInTheDocument();
-    expect(screen.queryByText('会場の様子を伝えます。')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('会場の様子を伝えます。'),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '版 1' }));
     expect(

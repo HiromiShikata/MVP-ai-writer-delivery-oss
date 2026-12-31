@@ -57,6 +57,9 @@ export default function WriterDetail(): JSX.Element {
     source: '',
     body: '',
   });
+  const [writerDialogOpen, setWriterDialogOpen] = useState(false);
+  const [writerForm, setWriterForm] = useState({ name: '', persona: '' });
+  const [writerError, setWriterError] = useState<string | null>(null);
   const tab = params.get('tab') ?? 'style-reference-articles';
   const guides = resource.data?.styleGuides ?? [];
   const newestGuide = guides[0];
@@ -125,6 +128,32 @@ export default function WriterDetail(): JSX.Element {
         requestError instanceof Error
           ? requestError.message
           : '記事を登録できません',
+      );
+    }
+  };
+  const openWriterEdit = () => {
+    setWriterForm({
+      name: resource.data?.writer.name ?? '',
+      persona: resource.data?.writer.persona ?? '',
+    });
+    setWriterError(null);
+    setWriterDialogOpen(true);
+  };
+  const saveWriter = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setWriterError(null);
+    try {
+      await apiRequest(`/api/tenants/${tenantSlug}/writers/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(writerForm),
+      });
+      setWriterDialogOpen(false);
+      resource.reload({ silent: true });
+    } catch (requestError) {
+      setWriterError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'ライターを保存できません',
       );
     }
   };
@@ -224,16 +253,14 @@ export default function WriterDetail(): JSX.Element {
         actions={
           <>
             <span className="badge">ライター</span>
-            {tab === 'style-reference-articles' ? (
-              <DropdownMenu label="⋯" webOperationMenusEnabled>
+            <DropdownMenu label="⋯" webOperationMenusEnabled>
+              {tab === 'style-reference-articles' ? (
                 <Button onClick={() => setArticleDialogOpen(true)}>
                   記事を登録
                 </Button>
-              </DropdownMenu>
-            ) : newestGuide &&
-              newestGuide.status === 'draft' &&
-              newestItems.length > 0 ? (
-              <DropdownMenu label="⋯" webOperationMenusEnabled>
+              ) : newestGuide &&
+                newestGuide.status === 'draft' &&
+                newestItems.length > 0 ? (
                 <Button
                   onClick={() =>
                     setGuideConfirmationVersion(newestGuide.version)
@@ -241,8 +268,9 @@ export default function WriterDetail(): JSX.Element {
                 >
                   版 {newestGuide.version} を確定
                 </Button>
-              </DropdownMenu>
-            ) : null}
+              ) : null}
+              <Button onClick={openWriterEdit}>ライターを直す</Button>
+            </DropdownMenu>
           </>
         }
       />
@@ -396,6 +424,50 @@ export default function WriterDetail(): JSX.Element {
             />
           </FormField>
         </form>
+      </Dialog>
+      <Dialog
+        open={writerDialogOpen}
+        title="ライターを直す"
+        onClose={() => setWriterDialogOpen(false)}
+        webOperationMenusEnabled
+        actions={
+          <Button
+            type="submit"
+            form="writer-form"
+            variant="primary"
+            style={{ whiteSpace: 'nowrap' }}
+            disabled={!writerForm.name.trim() || !writerForm.persona.trim()}
+          >
+            保存
+          </Button>
+        }
+      >
+        <form
+          id="writer-form"
+          onSubmit={saveWriter}
+          className="profile-grid"
+          style={{ alignItems: 'start' }}
+        >
+          <FormField label="名前">
+            <Input
+              value={writerForm.name}
+              onChange={(event) =>
+                setWriterForm({ ...writerForm, name: event.target.value })
+              }
+              required
+            />
+          </FormField>
+          <FormField label="人物像">
+            <Textarea
+              value={writerForm.persona}
+              onChange={(event) =>
+                setWriterForm({ ...writerForm, persona: event.target.value })
+              }
+              required
+            />
+          </FormField>
+        </form>
+        {writerError && <p className="field-error">{writerError}</p>}
       </Dialog>
       {guideConfirmationVersion !== null && (
         <ConfirmDialog

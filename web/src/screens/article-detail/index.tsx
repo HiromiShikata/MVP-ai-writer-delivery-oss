@@ -20,6 +20,7 @@ import {
 } from '../../components/ui';
 import { apiRequest } from '../../lib/api';
 import { useResource } from '../../lib/useResource';
+import { useSession } from '../../lib/useSession';
 import { useTenantSlug } from '../../lib/useTenantSlug';
 import type {
   ArticleRevision,
@@ -44,10 +45,16 @@ type ArticleDetailResponse = {
   revisions: ArticleRevision[];
   reviews: Review[];
   deliveries: Delivery[];
-  deliveryChannels: { id: string; name: string }[];
+  deliveryChannels: { id: string; name: string; readerDescription: string }[];
   reviewers: { id: string; name: string }[];
+  writer?: { id: string; name: string; persona: string } | null;
+  styleGuide?: {
+    version: number;
+    status: 'draft' | 'confirmed';
+    items: { aspect: string; policy: string; quote: string }[];
+  } | null;
 };
-type TabName = 'revision' | 'reviews' | 'deliveries';
+type TabName = 'revision' | 'reviews' | 'deliveries' | 'writer';
 
 export default function ArticleDetail(): JSX.Element {
   const { id = 'article-1' } = useParams();
@@ -55,7 +62,12 @@ export default function ArticleDetail(): JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
   const query = new URLSearchParams(location.search);
-  const tab = (query.get('tab') as TabName | null) ?? 'revision';
+  const { featureFlags } = useSession();
+  const requestedTab = (query.get('tab') as TabName | null) ?? 'revision';
+  const tab =
+    requestedTab === 'writer' && !featureFlags.webOperationMenusEnabled
+      ? 'revision'
+      : requestedTab;
   const requestedRevisionNumber = Number(query.get('revision'));
   const resource = useResource<ArticleDetailResponse>(
     `/api/tenants/${tenantSlug}/articles/${id}`,
@@ -149,6 +161,9 @@ export default function ArticleDetail(): JSX.Element {
           { value: 'revision', label: `版 ${revision.number}` },
           { value: 'reviews', label: '版のレビュー' },
           { value: 'deliveries', label: '配信' },
+          ...(featureFlags.webOperationMenusEnabled
+            ? [{ value: 'writer', label: 'ライターと読者' }]
+            : []),
         ]}
       />
       {tab === 'revision' && (
@@ -215,6 +230,14 @@ export default function ArticleDetail(): JSX.Element {
           reviewers={detail.reviewers}
         />
       )}
+      {tab === 'writer' && (
+        <WriterPanel
+          tenantSlug={tenantSlug}
+          writer={detail.writer ?? null}
+          styleGuide={detail.styleGuide ?? null}
+          channels={detail.deliveryChannels}
+        />
+      )}
       {tab === 'deliveries' && (
         <DeliveryPanel
           deliveries={detail.deliveries}
@@ -224,6 +247,64 @@ export default function ArticleDetail(): JSX.Element {
         />
       )}
     </>
+  );
+}
+function WriterPanel({
+  tenantSlug,
+  writer,
+  styleGuide,
+  channels,
+}: {
+  tenantSlug: string;
+  writer: { id: string; name: string; persona: string } | null;
+  styleGuide: ArticleDetailResponse['styleGuide'];
+  channels: { id: string; name: string; readerDescription: string }[];
+}): JSX.Element {
+  return (
+    <Card>
+      <CardHeader>
+        <h2>ライター</h2>
+      </CardHeader>
+      <CardContent>
+        {writer ? (
+          <>
+            <p>
+              <a href={`/${tenantSlug}/writers/${writer.id}`}>{writer.name}</a>
+            </p>
+            <p>{writer.persona}</p>
+          </>
+        ) : (
+          <p>ライターはありません</p>
+        )}
+        <h2>ライタースタイルガイド</h2>
+        {styleGuide ? (
+          <>
+            <h3>版 {styleGuide.version}</h3>
+            <Table
+              headers={['項目', '方針', '本文の引用']}
+              rows={styleGuide.items.map((item) => [
+                item.aspect,
+                item.policy,
+                item.quote,
+              ])}
+            />
+          </>
+        ) : (
+          <p>ライタースタイルガイドはありません</p>
+        )}
+        <h2>読者</h2>
+        {channels.length === 0 ? (
+          <p>配信先はありません</p>
+        ) : (
+          channels.map((channel) => (
+            <div key={channel.id}>
+              <h3>{channel.name}</h3>
+              <p>{channel.readerDescription}</p>
+            </div>
+          ))
+        )}
+      </CardContent>
+    </Card>
   );
 }
 function ReviewPanel({

@@ -2210,6 +2210,9 @@ export function registerRestRoutes(
         'SELECT id,name FROM reviewers WHERE tenant_id=?',
         guard.tenant.id,
       ),
+      ...(dependencies.webOperationMenusEnabled
+        ? await articleWriterAndStyleGuide(article.writer_id, guard.tenant.id)
+        : {}),
     });
   });
   app.put('/api/tenants/:slug/articles/:id/approval', async (context) => {
@@ -2667,6 +2670,43 @@ export function registerRestRoutes(
       return json({ id, writerId: writer.id, ...body }, 201);
     },
   );
+  app.put('/api/tenants/:slug/writers/:id', async (context) => {
+    if (!dependencies.webOperationMenusEnabled) return context.notFound();
+    const guard = await tenantGuard(
+      context.req.raw,
+      context.req.param('slug'),
+      'writerManagement',
+    );
+    if ('response' in guard) return guard.response;
+    const writer = await one(
+      db,
+      'SELECT id FROM writers WHERE id=? AND tenant_id=?',
+      context.req.param('id'),
+      guard.tenant.id,
+    );
+    if (!writer) return error('notFound', 'ライターが見つかりません', 404);
+    const body = await parseBody(context.req.raw);
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const persona = typeof body.persona === 'string' ? body.persona.trim() : '';
+    if (!name || !persona)
+      return error(
+        'invalid_request',
+        'ライターの名前と人物像を入力してください',
+        400,
+      );
+    await db
+      .prepare('UPDATE writers SET name=?,persona=? WHERE id=? AND tenant_id=?')
+      .bind(name, persona, writer.id, guard.tenant.id)
+      .run();
+    await recordAudit(
+      String(guard.tenant.id),
+      String(guard.user.id),
+      'update',
+      'writer',
+      String(writer.id),
+    );
+    return json({ id: writer.id, tenantId: guard.tenant.id, name, persona });
+  });
   app.post('/api/tenants/:slug/writers/:id/style-guides', async (context) => {
     const guard = await tenantGuard(
       context.req.raw,
@@ -2737,6 +2777,38 @@ export function registerRestRoutes(
       planApprovedAt: row.plan_approved_at,
       writerName: row.writerName ?? row.writer_name,
       channelName: row.channelName ?? row.channel_names,
+    };
+  }
+  async function articleWriterAndStyleGuide(
+    writerId: unknown,
+    tenantId: unknown,
+  ) {
+    const writer = await one(
+      db,
+      'SELECT id,name,persona FROM writers WHERE id=? AND tenant_id=?',
+      writerId,
+      tenantId,
+    );
+    const styleGuides = await list(
+      db,
+      'SELECT * FROM style_guides WHERE writer_id=? ORDER BY version DESC',
+      writerId,
+    );
+    // The same choice as the scheduled article generation: the newest confirmed guide, else the newest guide.
+    const used =
+      styleGuides.find((guide) => guide.status === 'confirmed') ??
+      styleGuides[0];
+    return {
+      writer: writer
+        ? { id: writer.id, name: writer.name, persona: writer.persona }
+        : null,
+      styleGuide: used
+        ? {
+            version: Number(used.version),
+            status: String(used.status),
+            items: JSON.parse(String(used.items)),
+          }
+        : null,
     };
   }
   function articleDto(row: Record<string, unknown>) {
