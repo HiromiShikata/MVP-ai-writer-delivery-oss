@@ -61,6 +61,11 @@ function installFetch(
           status: 500,
           headers: { 'Content-Type': 'application/json' },
         });
+      if (init?.method === 'PUT' && overrides[`PUT ${path}`])
+        return new Response(JSON.stringify(overrides[`PUT ${path}`]), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        });
       if (path === '/api/session')
         return new Response(JSON.stringify(currentSession), { status: 200 });
       if (path === '/api/tenants/example-corp/writers/writer-1')
@@ -662,4 +667,105 @@ describe('writer detail screen', () => {
       expect(writerRequests).toBe(1);
     },
   );
+});
+
+describe('writer profile edit dialog', () => {
+  it('saves the edited writer name and persona from the operations menu', async () => {
+    const calls = installFetch();
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/writers/writer-1?tab=style-reference-articles',
+    );
+    render(<App />);
+    const user = userEvent.setup();
+
+    await waitRendered(() => screen.getByText('架空制作ライター'));
+    await user.click(screen.getByRole('button', { name: '⋯' }));
+    await user.click(screen.getByRole('button', { name: 'ライターを直す' }));
+    expect(
+      screen.getByRole('heading', { name: 'ライターを直す' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: '名前' })).toHaveValue(
+      '架空制作ライター',
+    );
+    expect(screen.getByRole('textbox', { name: '人物像' })).toHaveValue(
+      '展示会の学びを伝える',
+    );
+
+    await user.clear(screen.getByRole('textbox', { name: '名前' }));
+    await user.type(
+      screen.getByRole('textbox', { name: '名前' }),
+      '架空制作更新ライター',
+    );
+    await user.clear(screen.getByRole('textbox', { name: '人物像' }));
+    await user.type(
+      screen.getByRole('textbox', { name: '人物像' }),
+      '展示会の記録を丁寧に伝える',
+    );
+    await user.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitRendered(() =>
+      expect(
+        screen.queryByRole('heading', { name: 'ライターを直す' }),
+      ).not.toBeInTheDocument(),
+    );
+    const put = calls.find((call) => call.init?.method === 'PUT');
+    expect(put?.path).toBe('/api/tenants/example-corp/writers/writer-1');
+    expect(JSON.parse(String(put?.init?.body))).toEqual({
+      name: '架空制作更新ライター',
+      persona: '展示会の記録を丁寧に伝える',
+    });
+  });
+
+  it.each([
+    ['name', '名前'],
+    ['persona', '人物像'],
+  ] as const)(
+    'keeps the save action disabled while the %s is blank',
+    async (_field, label) => {
+      const calls = installFetch();
+      window.history.pushState(
+        {},
+        '',
+        '/example-corp/writers/writer-1?tab=style-reference-articles',
+      );
+      render(<App />);
+      const user = userEvent.setup();
+
+      await waitRendered(() => screen.getByText('架空制作ライター'));
+      await user.click(screen.getByRole('button', { name: '⋯' }));
+      await user.click(screen.getByRole('button', { name: 'ライターを直す' }));
+      await user.clear(screen.getByRole('textbox', { name: label }));
+
+      expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+      expect(calls.some((call) => call.init?.method === 'PUT')).toBe(false);
+    },
+  );
+
+  it('shows the refusal message from the server inside the edit dialog', async () => {
+    installFetch({
+      'PUT /api/tenants/example-corp/writers/writer-1': {
+        error: { message: 'ライターの名前を入力してください' },
+      },
+    });
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/writers/writer-1?tab=style-reference-articles',
+    );
+    render(<App />);
+    const user = userEvent.setup();
+
+    await waitRendered(() => screen.getByText('架空制作ライター'));
+    await user.click(screen.getByRole('button', { name: '⋯' }));
+    await user.click(screen.getByRole('button', { name: 'ライターを直す' }));
+    await user.click(screen.getByRole('button', { name: '保存' }));
+
+    expect(
+      await waitRendered(() =>
+        screen.getByText('ライターの名前を入力してください'),
+      ),
+    ).toBeInTheDocument();
+  });
 });
