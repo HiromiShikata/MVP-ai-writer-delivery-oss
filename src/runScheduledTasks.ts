@@ -145,7 +145,12 @@ async function writerContext(dependencies: AppDependencies, writerId: unknown) {
       'SELECT * FROM style_guides WHERE writer_id=? ORDER BY version DESC LIMIT 1',
       writerId,
     ));
-  return { writer, references, styleGuide: asStyleGuide(latest) };
+  return {
+    writer,
+    references,
+    styleGuide: asStyleGuide(latest),
+    styleGuideVersion: latest ? Number(latest.version) : null,
+  };
 }
 async function seriesContext(
   dependencies: AppDependencies,
@@ -461,10 +466,11 @@ async function createArticleRevision(
     body: string;
     lineEvidences: unknown[];
   };
+  const revisionId = newId();
   await dependencies.database
     .prepare('INSERT INTO revisions VALUES (?,?,?,?,?,?,?,?,?)')
     .bind(
-      newId(),
+      revisionId,
       article.id,
       Number(revision?.number ?? 0) + 1,
       output.title,
@@ -473,6 +479,21 @@ async function createArticleRevision(
       null,
       null,
       null,
+    )
+    .run();
+  await dependencies.database
+    .prepare(
+      'INSERT INTO revision_settings (revision_id,writer_id,writer_name,writer_persona,style_guide_version,style_guide_status,style_guide_items,channels) VALUES (?,?,?,?,?,?,?,?)',
+    )
+    .bind(
+      revisionId,
+      String(context.writer.id),
+      String(context.writer.name),
+      String(context.writer.persona),
+      context.styleGuideVersion,
+      context.styleGuide?.status ?? null,
+      JSON.stringify(context.styleGuide?.items ?? []),
+      JSON.stringify(context.channels),
     )
     .run();
   await recordUsage(dependencies, series.tenant_id, 'article', response);

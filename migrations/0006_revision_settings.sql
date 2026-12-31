@@ -1,0 +1,1 @@
+CREATE TABLE revision_settings (revision_id TEXT PRIMARY KEY, writer_id TEXT NOT NULL, writer_name TEXT NOT NULL, writer_persona TEXT NOT NULL, style_guide_version INTEGER, style_guide_status TEXT, style_guide_items TEXT NOT NULL, channels TEXT NOT NULL);

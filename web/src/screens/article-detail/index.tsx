@@ -54,6 +54,16 @@ type ArticleDetailResponse = {
     status: 'draft' | 'confirmed';
     items: { aspect: string; policy: string; quote: string }[];
   } | null;
+  revisionSettings?: {
+    revisionId: string;
+    writer: { id: string; name: string; persona: string };
+    styleGuide: {
+      version: number;
+      status: 'draft' | 'confirmed';
+      items: { aspect: string; policy: string; quote: string }[];
+    } | null;
+    channels: { name: string; readerDescription: string }[];
+  }[];
 };
 type TabName = 'revision' | 'reviews' | 'deliveries' | 'writer';
 
@@ -82,6 +92,11 @@ export default function ArticleDetail(): JSX.Element {
     detail?.revisions.find(
       (item) => item.number === requestedRevisionNumber,
     ) ?? detail?.revisions.at(-1);
+  const savedSetting = revision
+    ? detail?.revisionSettings?.find(
+        (setting) => setting.revisionId === revision.id,
+      )
+    : undefined;
   const changeTab = (next: string) =>
     navigate(`/${tenantSlug}/articles/${id}?tab=${next}&revision=${revision?.number ?? ''}`);
   const approve = async () => {
@@ -234,9 +249,12 @@ export default function ArticleDetail(): JSX.Element {
       {tab === 'writer' && (
         <WriterReaderPanel
           tenantSlug={tenantSlug}
-          writer={detail.writer ?? null}
-          styleGuide={detail.styleGuide ?? null}
-          channels={detail.deliveryChannels}
+          writer={savedSetting?.writer ?? detail.writer ?? null}
+          styleGuide={
+            savedSetting ? savedSetting.styleGuide : (detail.styleGuide ?? null)
+          }
+          channels={savedSetting?.channels ?? detail.deliveryChannels}
+          isCurrentSettings={!savedSetting}
         />
       )}
       {tab === 'deliveries' && (

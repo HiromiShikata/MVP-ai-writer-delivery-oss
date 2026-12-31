@@ -38,12 +38,7 @@ export function WriterEditDialog({
         </Button>
       }
     >
-      <form
-        id="writer-form"
-        onSubmit={onSubmit}
-        className="profile-grid"
-        style={{ alignItems: 'start' }}
-      >
+      <form id="writer-form" onSubmit={onSubmit} className="writer-edit-form">
         <FormField label="名前">
           <Input
             value={name}
@@ -55,6 +50,7 @@ export function WriterEditDialog({
           <Textarea
             value={persona}
             onChange={(event) => onPersonaChange(event.target.value)}
+            rows={12}
             required
           />
         </FormField>

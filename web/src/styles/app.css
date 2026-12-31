@@ -603,3 +603,13 @@ button {
     justify-self: start;
   }
 }
+
+.writer-edit-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.writer-edit-form .ui-textarea {
+  min-height: 0;
+  width: 100%;
+}

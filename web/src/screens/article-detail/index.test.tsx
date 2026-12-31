@@ -157,3 +157,88 @@ describe('article detail writer and reader view', () => {
     expect(screen.getByRole('button', { name: '版 1' })).toBeInTheDocument();
   });
 });
+
+describe('article detail saved revision settings', () => {
+  const savedDetail = {
+    ...articleDetail,
+    revisions: [
+      ...articleDetail.revisions,
+      {
+        id: 'revision-2',
+        articleId: 'article-1',
+        number: 2,
+        title: '展示会の記録',
+        body: '後から直した本文です。',
+        lineEvidences: [],
+        createdByUserId: null,
+        approvedBy: null,
+        approvedAt: null,
+      },
+    ],
+    revisionSettings: [
+      {
+        revisionId: 'revision-1',
+        writer: {
+          id: 'writer-0',
+          name: '保存 ライター',
+          persona: '保存された人物像',
+        },
+        styleGuide: {
+          version: 1,
+          status: 'draft' as const,
+          items: [
+            { aspect: '保存 項目', policy: '保存 方針', quote: '保存 引用' },
+          ],
+        },
+        channels: [{ name: '保存 配信先', readerDescription: '保存 読者' }],
+      },
+    ],
+  };
+
+  function installSavedFetch() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = new URL(String(input), 'https://article.example.test')
+          .pathname;
+        if (path === '/api/session')
+          return new Response(JSON.stringify(session(true)), { status: 200 });
+        if (path === '/api/tenants/example-corp/articles/article-1')
+          return new Response(JSON.stringify(savedDetail), { status: 200 });
+        return new Response(JSON.stringify({ items: [], total: 0 }), {
+          status: 200,
+        });
+      }),
+    );
+  }
+
+  it('shows the settings saved with the selected revision and marks a revision without saved settings as the current settings', async () => {
+    installSavedFetch();
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/articles/article-1?tab=writer&revision=1',
+    );
+    render(<App />);
+    await waitRendered(() =>
+      screen.getByRole('link', { name: '保存 ライター' }),
+    );
+    expect(screen.getByText('保存された人物像')).toBeInTheDocument();
+    expect(screen.getByText('保存 読者')).toBeInTheDocument();
+    expect(screen.queryByText(/今の設定/)).toBeNull();
+    cleanup();
+
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/articles/article-1?tab=writer&revision=2',
+    );
+    installSavedFetch();
+    render(<App />);
+    await waitRendered(() =>
+      screen.getByRole('link', { name: '架空制作ライター' }),
+    );
+    expect(screen.getByText(/今の設定/)).toBeInTheDocument();
+    expect(screen.getByText('架空の読者説明')).toBeInTheDocument();
+  });
+});

@@ -13,7 +13,6 @@ export type WriterReaderPanelStyleGuide = {
 } | null;
 
 export type WriterReaderPanelChannel = {
-  id: string;
   name: string;
   readerDescription: string;
 };
@@ -23,14 +22,17 @@ export function WriterReaderPanel({
   writer,
   styleGuide,
   channels,
+  isCurrentSettings = false,
 }: {
   tenantSlug: string;
   writer: WriterReaderPanelWriter | null;
   styleGuide: WriterReaderPanelStyleGuide;
   channels: WriterReaderPanelChannel[];
+  isCurrentSettings?: boolean;
 }): JSX.Element {
   return (
     <>
+      {isCurrentSettings && <p>今の設定（この版の設定は保存されていません）</p>}
       <Card>
         <CardHeader>
           <h2>ライター</h2>
@@ -85,8 +87,8 @@ export function WriterReaderPanel({
           {channels.length === 0 ? (
             <p>配信先はありません</p>
           ) : (
-            channels.map((channel) => (
-              <div key={channel.id}>
+            channels.map((channel, index) => (
+              <div key={`${channel.name}-${index}`}>
                 <h3>{channel.name}</h3>
                 <p>{channel.readerDescription}</p>
               </div>

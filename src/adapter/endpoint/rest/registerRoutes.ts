@@ -2224,7 +2224,13 @@ export function registerRestRoutes(
         guard.tenant.id,
       ),
       ...(dependencies.webOperationMenusEnabled
-        ? await articleWriterAndStyleGuide(article.writer_id, guard.tenant.id)
+        ? {
+            ...(await articleWriterAndStyleGuide(
+              article.writer_id,
+              guard.tenant.id,
+            )),
+            revisionSettings: await revisionSettingsList(article.id),
+          }
         : {}),
     });
   });
@@ -2420,6 +2426,12 @@ export function registerRestRoutes(
         null,
         null,
       )
+      .run();
+    await db
+      .prepare(
+        'INSERT INTO revision_settings (revision_id,writer_id,writer_name,writer_persona,style_guide_version,style_guide_status,style_guide_items,channels) SELECT ?,s.writer_id,s.writer_name,s.writer_persona,s.style_guide_version,s.style_guide_status,s.style_guide_items,s.channels FROM revision_settings s JOIN revisions r ON r.id=s.revision_id WHERE r.article_id=? AND r.number=?',
+      )
+      .bind(id, context.req.param('id'), latest?.number ?? null)
       .run();
     await db
       .prepare('UPDATE articles SET status="reviewing" WHERE id=?')
@@ -2791,6 +2803,30 @@ export function registerRestRoutes(
       writerName: row.writerName ?? row.writer_name,
       channelName: row.channelName ?? row.channel_names,
     };
+  }
+  async function revisionSettingsList(articleId: unknown) {
+    const settings = await list(
+      db,
+      'SELECT s.* FROM revision_settings s JOIN revisions r ON r.id=s.revision_id WHERE r.article_id=? ORDER BY r.number',
+      articleId,
+    );
+    return settings.map((setting) => ({
+      revisionId: setting.revision_id,
+      writer: {
+        id: setting.writer_id,
+        name: setting.writer_name,
+        persona: setting.writer_persona,
+      },
+      styleGuide:
+        setting.style_guide_version === null
+          ? null
+          : {
+              version: Number(setting.style_guide_version),
+              status: setting.style_guide_status,
+              items: JSON.parse(String(setting.style_guide_items)),
+            },
+      channels: JSON.parse(String(setting.channels)),
+    }));
   }
   async function articleWriterAndStyleGuide(
     writerId: unknown,
