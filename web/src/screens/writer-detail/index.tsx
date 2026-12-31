@@ -18,6 +18,7 @@ import { apiRequest } from '../../lib/api';
 import { useResource } from '../../lib/useResource';
 import { useSession } from '../../lib/useSession';
 import { ErrorView, LoadingView } from '../../components/Shared';
+import { WriterEditDialog } from '../../components/WriterEditDialog';
 
 type Writer = { id: string; name: string; persona: string };
 type StyleGuideItem = { aspect: string; policy: string; quote: string };
@@ -317,6 +318,7 @@ export default function WriterDetail(): JSX.Element {
                     </p>
                   ) : (
                     <Table
+                      className="style-guide-table"
                       headers={['項目', '方針', '本文の引用']}
                       rows={items.map((item) => [
                         item.aspect,
@@ -358,7 +360,7 @@ export default function WriterDetail(): JSX.Element {
           <h2>ライター情報</h2>
         </CardHeader>
         <CardContent>
-          <p>{writer.persona}</p>
+          <p style={{ whiteSpace: 'pre-line' }}>{writer.persona}</p>
         </CardContent>
       </Card>
       <Dialog
@@ -425,50 +427,16 @@ export default function WriterDetail(): JSX.Element {
           </FormField>
         </form>
       </Dialog>
-      <Dialog
+      <WriterEditDialog
         open={writerDialogOpen}
-        title="ライターを直す"
+        name={writerForm.name}
+        persona={writerForm.persona}
+        error={writerError}
+        onNameChange={(name) => setWriterForm({ ...writerForm, name })}
+        onPersonaChange={(persona) => setWriterForm({ ...writerForm, persona })}
+        onSubmit={saveWriter}
         onClose={() => setWriterDialogOpen(false)}
-        webOperationMenusEnabled
-        actions={
-          <Button
-            type="submit"
-            form="writer-form"
-            variant="primary"
-            style={{ whiteSpace: 'nowrap' }}
-            disabled={!writerForm.name.trim() || !writerForm.persona.trim()}
-          >
-            保存
-          </Button>
-        }
-      >
-        <form
-          id="writer-form"
-          onSubmit={saveWriter}
-          className="profile-grid"
-          style={{ alignItems: 'start' }}
-        >
-          <FormField label="名前">
-            <Input
-              value={writerForm.name}
-              onChange={(event) =>
-                setWriterForm({ ...writerForm, name: event.target.value })
-              }
-              required
-            />
-          </FormField>
-          <FormField label="人物像">
-            <Textarea
-              value={writerForm.persona}
-              onChange={(event) =>
-                setWriterForm({ ...writerForm, persona: event.target.value })
-              }
-              required
-            />
-          </FormField>
-        </form>
-        {writerError && <p className="field-error">{writerError}</p>}
-      </Dialog>
+      />
       {guideConfirmationVersion !== null && (
         <ConfirmDialog
           title={`版 ${guideConfirmationVersion} を確定`}

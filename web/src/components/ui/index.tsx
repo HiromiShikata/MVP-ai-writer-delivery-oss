@@ -88,12 +88,14 @@ export function Badge({
 export function Table({
   headers,
   rows,
+  className,
 }: {
   headers: string[];
   rows: ReactNode[][];
+  className?: string;
 }): JSX.Element {
   return (
-    <table className="ui-table">
+    <table className={className ? `ui-table ${className}` : 'ui-table'}>
       <thead>
         <tr>
           {headers.map((header) => (

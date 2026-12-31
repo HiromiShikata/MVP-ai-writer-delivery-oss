@@ -592,3 +592,14 @@ button {
     margin-top: 56px;
   }
 }
+
+@media (max-width: 700px) {
+  .ui-table.style-guide-table td {
+    grid-template-columns: 1fr;
+    justify-items: start;
+    text-align: left;
+  }
+  .ui-table.style-guide-table td > * {
+    justify-self: start;
+  }
+}
