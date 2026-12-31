@@ -602,6 +602,13 @@ button {
   .ui-table.style-guide-table td > * {
     justify-self: start;
   }
+  .writer-reader-style-guide .ui-table.style-guide-table tr {
+    margin-bottom: 0;
+    padding: 12px 0;
+    border: 0;
+    border-bottom: 1px solid #e5e5e5;
+    border-radius: 0;
+  }
 }
 
 .writer-edit-form {
