@@ -58,4 +58,35 @@ describe('WriterReaderPanel', () => {
       screen.getByRole('cell', { name: '敬体で書く' }),
     ).toBeInTheDocument();
   });
+
+  it('shows the style guide version and its items in one card', () => {
+    const { container } = render(
+      <WriterReaderPanel
+        tenantSlug="example-corp"
+        writer={writer}
+        styleGuide={{
+          version: 3,
+          status: 'confirmed',
+          items: [
+            {
+              aspect: '語調',
+              policy: '敬体で書く',
+              quote: '展示会を取材しました。',
+            },
+          ],
+        }}
+        channels={[]}
+      />,
+    );
+
+    const version = screen.getByRole('heading', { name: '版 3' });
+    const table = container.querySelector('table.ui-table.style-guide-table');
+    const card = version.closest('.ui-card');
+    expect(table).not.toBeNull();
+    expect(card).toContainElement(table as HTMLElement);
+    expect(card).toContainElement(
+      screen.getByRole('heading', { name: 'ライタースタイルガイド' }),
+    );
+    expect(container.querySelectorAll('.ui-card')).toHaveLength(3);
+  });
 });

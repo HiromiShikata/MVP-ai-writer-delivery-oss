@@ -613,3 +613,12 @@ button {
   min-height: 0;
   width: 100%;
 }
+
+.writer-reader-style-guide > .ui-card-content {
+  padding: 24px 32px;
+}
+@media (max-width: 700px) {
+  .writer-reader-style-guide > .ui-card-content {
+    padding: 24px 20px;
+  }
+}

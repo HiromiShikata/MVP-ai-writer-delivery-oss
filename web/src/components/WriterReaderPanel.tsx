@@ -52,33 +52,29 @@ export function WriterReaderPanel({
           )}
         </CardContent>
       </Card>
-      <Card>
+      <Card className="writer-reader-style-guide">
         <CardHeader>
           <h2>ライタースタイルガイド</h2>
         </CardHeader>
         <CardContent>
           {styleGuide ? (
-            <h3>版 {styleGuide.version}</h3>
+            <>
+              <h3>版 {styleGuide.version}</h3>
+              <Table
+                className="style-guide-table"
+                headers={['項目', '方針', '本文の引用']}
+                rows={styleGuide.items.map((item) => [
+                  item.aspect,
+                  item.policy,
+                  item.quote,
+                ])}
+              />
+            </>
           ) : (
             <p>ライタースタイルガイドはありません</p>
           )}
         </CardContent>
       </Card>
-      {styleGuide && (
-        <Card>
-          <CardContent>
-            <Table
-              className="style-guide-table"
-              headers={['項目', '方針', '本文の引用']}
-              rows={styleGuide.items.map((item) => [
-                item.aspect,
-                item.policy,
-                item.quote,
-              ])}
-            />
-          </CardContent>
-        </Card>
-      )}
       <Card>
         <CardHeader>
           <h2>読者</h2>
