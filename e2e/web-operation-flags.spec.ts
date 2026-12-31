@@ -85,6 +85,16 @@ const offScenarios: Scenario[] = [
       ).toHaveCount(0);
     },
   },
+  {
+    title: 'flags off: writer detail has no operations menu',
+    run: async (page) => {
+      await signInAsOwner(page);
+      await openNav(page, 'ライター');
+      await page.getByRole('link', { name: 'Sample Writer', exact: true }).first().click();
+      await expect(page.getByRole('heading', { name: 'Sample Writer', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: '⋯' })).toHaveCount(0);
+    },
+  },
 ];
 
 const onScenarios: Scenario[] = [
@@ -203,6 +213,26 @@ const onScenarios: Scenario[] = [
       await expect(
         page.getByRole('cell', { name: 'Sample Channel Gamma', exact: true }),
       ).toBeVisible();
+    },
+  },
+  {
+    title: 'flags on: writer profile edit saves the name and persona that the article shows',
+    run: async (page) => {
+      await signInAsOwner(page);
+      await openNav(page, 'ライター');
+      await page.getByRole('link', { name: 'Sample Writer', exact: true }).first().click();
+      await page.getByRole('button', { name: '⋯' }).click();
+      await page.getByRole('button', { name: 'ライターを直す', exact: true }).click();
+      await page.getByRole('textbox', { name: '名前' }).fill('Sample Writer Edited');
+      await page.getByRole('textbox', { name: '人物像' }).fill('Edited persona for the e2e check');
+      await page.getByRole('button', { name: '保存', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Sample Writer Edited', exact: true })).toBeVisible();
+      await expect(page.getByText('Edited persona for the e2e check')).toBeVisible();
+      await openNav(page, '記事');
+      await page.getByRole('link', { name: DELIVERY_ARTICLE, exact: true }).first().click();
+      await page.getByRole('button', { name: 'ライターと読者', exact: true }).click();
+      await expect(page.getByRole('link', { name: 'Sample Writer Edited', exact: true })).toBeVisible();
+      await expect(page.getByText('Edited persona for the e2e check')).toBeVisible();
     },
   },
 ];

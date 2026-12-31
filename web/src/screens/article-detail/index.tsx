@@ -261,25 +261,41 @@ function WriterPanel({
   channels: { id: string; name: string; readerDescription: string }[];
 }): JSX.Element {
   return (
-    <Card>
-      <CardHeader>
-        <h2>ライター</h2>
-      </CardHeader>
-      <CardContent>
-        {writer ? (
-          <>
-            <p>
-              <a href={`/${tenantSlug}/writers/${writer.id}`}>{writer.name}</a>
-            </p>
-            <p>{writer.persona}</p>
-          </>
-        ) : (
-          <p>ライターはありません</p>
-        )}
-        <h2>ライタースタイルガイド</h2>
-        {styleGuide ? (
-          <>
+    <>
+      <Card>
+        <CardHeader>
+          <h2>ライター</h2>
+        </CardHeader>
+        <CardContent>
+          {writer ? (
+            <>
+              <p>
+                <a href={`/${tenantSlug}/writers/${writer.id}`}>
+                  {writer.name}
+                </a>
+              </p>
+              <p>{writer.persona}</p>
+            </>
+          ) : (
+            <p>ライターはありません</p>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <h2>ライタースタイルガイド</h2>
+        </CardHeader>
+        <CardContent>
+          {styleGuide ? (
             <h3>版 {styleGuide.version}</h3>
+          ) : (
+            <p>ライタースタイルガイドはありません</p>
+          )}
+        </CardContent>
+      </Card>
+      {styleGuide && (
+        <Card>
+          <CardContent>
             <Table
               headers={['項目', '方針', '本文の引用']}
               rows={styleGuide.items.map((item) => [
@@ -288,23 +304,27 @@ function WriterPanel({
                 item.quote,
               ])}
             />
-          </>
-        ) : (
-          <p>ライタースタイルガイドはありません</p>
-        )}
-        <h2>読者</h2>
-        {channels.length === 0 ? (
-          <p>配信先はありません</p>
-        ) : (
-          channels.map((channel) => (
-            <div key={channel.id}>
-              <h3>{channel.name}</h3>
-              <p>{channel.readerDescription}</p>
-            </div>
-          ))
-        )}
-      </CardContent>
-    </Card>
+          </CardContent>
+        </Card>
+      )}
+      <Card>
+        <CardHeader>
+          <h2>読者</h2>
+        </CardHeader>
+        <CardContent>
+          {channels.length === 0 ? (
+            <p>配信先はありません</p>
+          ) : (
+            channels.map((channel) => (
+              <div key={channel.id}>
+                <h3>{channel.name}</h3>
+                <p>{channel.readerDescription}</p>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+    </>
   );
 }
 function ReviewPanel({
