@@ -1130,6 +1130,18 @@ export function registerRestRoutes(
           )
         ).filter((row): row is Record<string, unknown> => row !== null);
       }
+      const channelIdsWithIntegration =
+        table === 'delivery_channels'
+          ? new Set(
+              (
+                await list(
+                  db,
+                  'SELECT i.channel_id FROM integrations i JOIN delivery_channels c ON c.id=i.channel_id WHERE c.tenant_id=?',
+                  guard.tenant.id,
+                )
+              ).map((row) => String(row.channel_id)),
+            )
+          : new Set<string>();
       const items = rows.map((row) =>
         table === 'roles'
           ? {
@@ -1155,6 +1167,7 @@ export function registerRestRoutes(
                   tenantId: row.tenant_id,
                   name: row.name,
                   readerDescription: row.reader_description,
+                  hasIntegration: channelIdsWithIntegration.has(String(row.id)),
                 }
               : row,
       );

@@ -932,6 +932,92 @@ describe('REST contract on a real D1 application', () => {
     deliveryPullResponseSchema.parse(await pull.json());
   });
 
+  it('lists whether each channel has a saved integration, scoped to the tenant and without integration values', async () => {
+    const context = await createTestingApp();
+    const ownerCookie = await signIn(
+      context.app,
+      initialAccounts.owner.email,
+      initialAccounts.owner.password,
+    );
+    const savedChannel = await requestJson(
+      context.app,
+      '/api/tenants/example-corp/delivery-channels',
+      'POST',
+      { name: '連携保存済み', readerDescription: '展示会読者' },
+      ownerCookie,
+    );
+    const unsavedChannel = await requestJson(
+      context.app,
+      '/api/tenants/example-corp/delivery-channels',
+      'POST',
+      { name: '連携未保存', readerDescription: '展示会読者' },
+      ownerCookie,
+    );
+    const savedChannelId = (await savedChannel.json()).id as string;
+    const unsavedChannelId = (await unsavedChannel.json()).id as string;
+    await requestJson(
+      context.app,
+      `/api/tenants/example-corp/delivery-channels/${savedChannelId}/integration`,
+      'PUT',
+      { mode: 'pull', endpointUrl: null, credentialReference: null },
+      ownerCookie,
+    );
+    const issued = await requestJson(
+      context.app,
+      `/api/tenants/example-corp/delivery-channels/${savedChannelId}/integration/api-token`,
+      'POST',
+      {},
+      ownerCookie,
+    );
+    const issuedToken = (await issued.json()).apiToken as string;
+
+    const database = context.dependencies.database;
+    await database.batch([
+      database.prepare(
+        "INSERT INTO tenants (id,name,slug,status) VALUES ('other-tenant','別テナント','other-tenant','active')",
+      ),
+      database.prepare(
+        "INSERT INTO delivery_channels (id,tenant_id,name,reader_description) VALUES ('other-channel','other-tenant','別テナントの配信','読者')",
+      ),
+      database.prepare(
+        "INSERT INTO integrations (channel_id,mode,endpoint_url,credential_reference,api_token_hash) VALUES ('other-channel','pull','https://other.example.test/hook','other-secret-reference','other-token-hash')",
+      ),
+    ]);
+
+    const listed = await context.app.request(
+      '/api/tenants/example-corp/delivery-channels',
+      { headers: { Cookie: ownerCookie } },
+    );
+    expect(listed.status).toBe(200);
+    const listedText = await listed.text();
+    const body = JSON.parse(listedText) as {
+      items: Record<string, unknown>[];
+      total: number;
+    };
+    expect(body.total).toBe(2);
+    expect(body.items.map((item) => [item.id, item.hasIntegration])).toEqual([
+      [savedChannelId, true],
+      [unsavedChannelId, false],
+    ]);
+    for (const item of body.items)
+      expect(Object.keys(item).sort()).toEqual([
+        'hasIntegration',
+        'id',
+        'name',
+        'readerDescription',
+        'tenantId',
+      ]);
+    for (const secret of [
+      issuedToken,
+      'other-token-hash',
+      'other-secret-reference',
+      'https://other.example.test/hook',
+      'api_token_hash',
+      'credential_reference',
+    ])
+      expect(listedText).not.toContain(secret);
+  });
+
   it('rejects API token issuance before an integration is saved', async () => {
     const context = await createTestingApp();
     const ownerCookie = await signIn(

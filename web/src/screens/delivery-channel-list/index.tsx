@@ -14,7 +14,9 @@ import { Button, Card, CardHeader, DropdownMenu } from '../../components/ui';
 import { CsvBulkImportDialog } from '../../components/CsvBulkImportDialog';
 import { deliveryChannelSchema } from '../../../../src/shared/apiContract';
 import { z } from 'zod';
-type Channel = z.infer<typeof deliveryChannelSchema>;
+type Channel = z.infer<typeof deliveryChannelSchema> & {
+  hasIntegration: boolean;
+};
 type List = { items: Channel[]; total: number };
 type DeliveryChannelCsvImportRow = {
   line: number;
@@ -101,7 +103,7 @@ export default function DeliveryChannelList(): JSX.Element {
             ]}
             rows={(data?.items ?? []).map((c) => [
               c.name,
-              '未設定',
+              c.hasIntegration ? '設定済み' : '未設定',
               <Link to={`/${tenantSlug}/delivery-channels/${c.id}`}>
                 <Button>開く →</Button>
               </Link>,
