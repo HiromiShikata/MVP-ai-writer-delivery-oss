@@ -42,7 +42,7 @@ export function useSignupRequestSubmission(): {
   submit: (values: SignupRequestFormValues) => Promise<void>;
 } {
   const [state, setState] = useState<SignupRequestSubmissionState>({
-    kind: 'editing',
+    kind: 'loading',
   });
   const [consent, setConsent] = useState<SignupConsentVersions | null>(null);
 
@@ -50,10 +50,16 @@ export function useSignupRequestSubmission(): {
     let active = true;
     loadConsentVersions()
       .then((versions) => {
-        if (active) setConsent(versions);
+        if (active) {
+          setConsent(versions);
+          setState({ kind: 'editing' });
+        }
       })
       .catch(() => {
-        if (active) setConsent(null);
+        if (active) {
+          setConsent(null);
+          setState({ kind: 'editing' });
+        }
       });
     return () => {
       active = false;
@@ -61,6 +67,7 @@ export function useSignupRequestSubmission(): {
   }, []);
 
   const submit = async (values: SignupRequestFormValues): Promise<void> => {
+    if (state.kind === 'loading') return;
     if (consent === null) {
       setState({
         kind: 'failed',

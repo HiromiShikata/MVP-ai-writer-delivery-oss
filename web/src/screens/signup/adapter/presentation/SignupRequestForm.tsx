@@ -19,10 +19,12 @@ const readValues = (form: FormData): SignupRequestFormValues => ({
 
 export function SignupRequestForm({
   errorMessage,
+  loading,
   submitting,
   onSubmit,
 }: {
   errorMessage: string;
+  loading: boolean;
   submitting: boolean;
   onSubmit: (values: SignupRequestFormValues) => void;
 }): JSX.Element {
@@ -97,7 +99,7 @@ export function SignupRequestForm({
             </span>
           </label>
           {errorMessage && <p className="field-error">{errorMessage}</p>}
-          <Button variant="primary" type="submit" disabled={submitting}>
+          <Button variant="primary" type="submit" disabled={loading || submitting}>
             確認メールを送る
           </Button>
         </form>

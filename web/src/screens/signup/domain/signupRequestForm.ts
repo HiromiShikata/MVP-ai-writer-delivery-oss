@@ -15,6 +15,7 @@ export type SignupRequestFormValues = {
 };
 
 export type SignupRequestSubmissionState =
+  | { kind: 'loading' }
   | { kind: 'editing' }
   | { kind: 'submitting' }
   | { kind: 'sent'; email: string }

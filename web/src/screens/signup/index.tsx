@@ -13,6 +13,7 @@ export default function SignupScreen(): JSX.Element {
       errorMessage={
         validationMessage || (state.kind === 'failed' ? state.message : '')
       }
+      loading={state.kind === 'loading'}
       submitting={state.kind === 'submitting'}
       onSubmit={(values) => {
         const message = validateSignupRequestForm(values);

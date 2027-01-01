@@ -12,6 +12,7 @@ type Story = StoryObj<typeof meta>;
 export const Editing: Story = {
   args: {
     errorMessage: '',
+    loading: false,
     submitting: false,
     onSubmit: () => undefined,
   },
@@ -21,6 +22,7 @@ export const RateLimited: Story = {
   args: {
     errorMessage:
       '同じメールアドレスへの申込みは10分ほど空けてから再度お試しください',
+    loading: false,
     submitting: false,
     onSubmit: () => undefined,
   },
@@ -29,6 +31,7 @@ export const RateLimited: Story = {
 export const Submitting: Story = {
   args: {
     errorMessage: '',
+    loading: false,
     submitting: true,
     onSubmit: () => undefined,
   },
