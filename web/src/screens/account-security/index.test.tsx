@@ -1,15 +1,10 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installFetchRoutes } from '../../fetchRouteStub';
 import AccountSecurityScreen from './index';
+import { waitRendered } from '../../testing/waitRendered';
 
 const recoveryCodes = ['AAAA-BBBB-CCCC-DDDD', 'EEEE-FFFF-GGGG-HHHH'];
 const enrolled = {
@@ -43,7 +38,9 @@ describe('AccountSecurityScreen status', () => {
   it('shows the remaining recovery code count for an enrolled user', async () => {
     installFetchRoutes({ 'GET /api/me/totp': () => ({ body: enrolled }) });
     renderScreen();
-    expect(await screen.findByText('回復コードの残り 7 件')).toBeTruthy();
+    expect(
+      await waitRendered(() => screen.getByText('回復コードの残り 7 件')),
+    ).toBeTruthy();
     expect(
       screen.getByRole('button', { name: '二要素認証を解除' }),
     ).toBeTruthy();
@@ -56,7 +53,9 @@ describe('AccountSecurityScreen status', () => {
     installFetchRoutes({ 'GET /api/me/totp': () => ({ body: unenrolled }) });
     renderScreen();
     expect(
-      await screen.findByRole('button', { name: '認証アプリを設定' }),
+      await waitRendered(() =>
+        screen.getByRole('button', { name: '認証アプリを設定' }),
+      ),
     ).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: '二要素認証を解除' }),
@@ -71,7 +70,9 @@ describe('AccountSecurityScreen status', () => {
     });
     renderScreen();
     expect(
-      await screen.findByText('所属テナントで二要素認証が必須です'),
+      await waitRendered(() =>
+        screen.getByText('所属テナントで二要素認証が必須です'),
+      ),
     ).toBeTruthy();
     const off = screen.getByRole('button', {
       name: '二要素認証を解除',
@@ -93,7 +94,9 @@ describe('AccountSecurityScreen status', () => {
     });
     renderScreen();
     expect(
-      await screen.findByText('二要素認証は現在利用できません'),
+      await waitRendered(() =>
+        screen.getByText('二要素認証は現在利用できません'),
+      ),
     ).toBeTruthy();
   });
 });
@@ -114,7 +117,9 @@ describe('AccountSecurityScreen actions', () => {
     });
     renderScreen();
     await userEvent.click(
-      await screen.findByRole('button', { name: '認証アプリを設定' }),
+      await waitRendered(() =>
+        screen.getByRole('button', { name: '認証アプリを設定' }),
+      ),
     );
     await userEvent.type(
       screen.getByLabelText('現在のパスワード'),
@@ -124,7 +129,9 @@ describe('AccountSecurityScreen actions', () => {
       screen.getByRole('button', { name: 'QRコードを表示' }),
     );
     expect(
-      await screen.findByRole('img', { name: '認証アプリ登録用のQRコード' }),
+      await waitRendered(() =>
+        screen.getByRole('img', { name: '認証アプリ登録用のQRコード' }),
+      ),
     ).toBeTruthy();
     fireEvent.change(screen.getByLabelText('認証コード'), {
       target: { value: '654321' },
@@ -133,7 +140,7 @@ describe('AccountSecurityScreen actions', () => {
       screen.getByRole('button', { name: '登録を完了する' }),
     );
     for (const code of recoveryCodes)
-      expect(await screen.findByText(code)).toBeTruthy();
+      expect(await waitRendered(() => screen.getByText(code))).toBeTruthy();
     expect(screen.getByText(/一度だけ表示/)).toBeTruthy();
     expect(
       calls.find((call) => call.key === 'POST /api/me/totp/enrollment')?.body,
@@ -155,7 +162,9 @@ describe('AccountSecurityScreen actions', () => {
     });
     renderScreen();
     await userEvent.click(
-      await screen.findByRole('button', { name: '回復コードを再発行' }),
+      await waitRendered(() =>
+        screen.getByRole('button', { name: '回復コードを再発行' }),
+      ),
     );
     await userEvent.type(
       screen.getByLabelText('現在のパスワード'),
@@ -165,7 +174,9 @@ describe('AccountSecurityScreen actions', () => {
       target: { value: '111222' },
     });
     await userEvent.click(screen.getByRole('button', { name: '再発行する' }));
-    expect(await screen.findByText(recoveryCodes[0]!)).toBeTruthy();
+    expect(
+      await waitRendered(() => screen.getByText(recoveryCodes[0]!)),
+    ).toBeTruthy();
     expect(
       calls.find((call) => call.key === 'POST /api/me/totp/recovery-codes')
         ?.body,
@@ -182,7 +193,9 @@ describe('AccountSecurityScreen actions', () => {
     });
     renderScreen();
     await userEvent.click(
-      await screen.findByRole('button', { name: '二要素認証を解除' }),
+      await waitRendered(() =>
+        screen.getByRole('button', { name: '二要素認証を解除' }),
+      ),
     );
     await userEvent.type(
       screen.getByLabelText('現在のパスワード'),
@@ -192,7 +205,7 @@ describe('AccountSecurityScreen actions', () => {
       target: { value: '111222' },
     });
     await userEvent.click(screen.getByRole('button', { name: '解除する' }));
-    await waitFor(() =>
+    await waitRendered(() =>
       expect(calls.some((call) => call.key === 'DELETE /api/me/totp')).toBe(
         true,
       ),
@@ -203,7 +216,9 @@ describe('AccountSecurityScreen actions', () => {
       currentPassword: 'password-for-test',
       code: '111222',
     });
-    expect(await screen.findByText('ログイン画面')).toBeTruthy();
+    expect(
+      await waitRendered(() => screen.getByText('ログイン画面')),
+    ).toBeTruthy();
   });
 
   it('shows the reauthentication error without changing the state', async () => {
@@ -221,7 +236,9 @@ describe('AccountSecurityScreen actions', () => {
     });
     renderScreen();
     await userEvent.click(
-      await screen.findByRole('button', { name: '回復コードを再発行' }),
+      await waitRendered(() =>
+        screen.getByRole('button', { name: '回復コードを再発行' }),
+      ),
     );
     await userEvent.type(
       screen.getByLabelText('現在のパスワード'),
@@ -231,6 +248,8 @@ describe('AccountSecurityScreen actions', () => {
       target: { value: '111222' },
     });
     await userEvent.click(screen.getByRole('button', { name: '再発行する' }));
-    expect(await screen.findByText('再認証が必要です')).toBeTruthy();
+    expect(
+      await waitRendered(() => screen.getByText('再認証が必要です')),
+    ).toBeTruthy();
   });
 });

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecoveryCodesPanel } from './RecoveryCodesPanel';
+import { waitRendered } from '../testing/waitRendered';
 
 const codes = ['AAAA-BBBB-CCCC-DDDD', 'EEEE-FFFF-GGGG-HHHH'];
 
@@ -28,7 +29,7 @@ describe('RecoveryCodesPanel', () => {
   it('copies the codes, one per line, to the clipboard', async () => {
     render(<RecoveryCodesPanel recoveryCodes={codes} />);
     fireEvent.click(screen.getByRole('button', { name: 'コピー' }));
-    await vi.waitFor(() =>
+    await waitRendered(() =>
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
         `${codes.join('\n')}\n`,
       ),
@@ -65,8 +66,8 @@ describe('RecoveryCodesPanel', () => {
     });
     render(<RecoveryCodesPanel recoveryCodes={codes} />);
     fireEvent.click(screen.getByRole('button', { name: 'コピー' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'コピーできませんでした',
-    );
+    expect(
+      await waitRendered(() => screen.getByRole('status')),
+    ).toHaveTextContent('コピーできませんでした');
   });
 });

@@ -1,14 +1,9 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installFetchRoutes } from './fetchRouteStub';
 import { InvitationAcceptanceScreen, LoginScreen } from './screens/auth';
+import { waitRendered } from './testing/waitRendered';
 
 const user = {
   id: 'user-1',
@@ -68,10 +63,10 @@ describe('login second factor', () => {
     });
     render(<LoginScreen />);
     await fillPassword();
-    const field = await screen.findByLabelText('認証コード');
+    const field = await waitRendered(() => screen.getByLabelText('認証コード'));
     fireEvent.change(field, { target: { value: '123 456' } });
     await userEvent.click(screen.getByRole('button', { name: '確認' }));
-    await waitFor(() => expect(window.location.href).toBe('/acme/series'));
+    await waitRendered(() => expect(window.location.href).toBe('/acme/series'));
     expect(
       calls.find((call) => call.key === 'POST /api/session/totp')?.body,
     ).toEqual({
@@ -91,14 +86,16 @@ describe('login second factor', () => {
     render(<LoginScreen />);
     await fillPassword();
     await userEvent.click(
-      await screen.findByRole('button', { name: '回復コードを使う' }),
+      await waitRendered(() =>
+        screen.getByRole('button', { name: '回復コードを使う' }),
+      ),
     );
     await userEvent.type(
       screen.getByLabelText('回復コード'),
       recoveryCodes[0]!,
     );
     await userEvent.click(screen.getByRole('button', { name: '確認' }));
-    await waitFor(() => expect(window.location.href).toBe('/acme/series'));
+    await waitRendered(() => expect(window.location.href).toBe('/acme/series'));
     expect(
       calls.find((call) => call.key === 'POST /api/session/recovery-code')
         ?.body,
@@ -134,11 +131,14 @@ describe('login second factor', () => {
       });
       render(<LoginScreen />);
       await fillPassword();
-      fireEvent.change(await screen.findByLabelText('認証コード'), {
-        target: { value: '000000' },
-      });
+      fireEvent.change(
+        await waitRendered(() => screen.getByLabelText('認証コード')),
+        {
+          target: { value: '000000' },
+        },
+      );
       await userEvent.click(screen.getByRole('button', { name: '確認' }));
-      expect(await screen.findByText(message)).toBeTruthy();
+      expect(await waitRendered(() => screen.getByText(message))).toBeTruthy();
       expect(window.location.href).toBe('https://writer.example.test/login');
     },
   );
@@ -159,7 +159,9 @@ describe('login second factor', () => {
     render(<LoginScreen />);
     await fillPassword();
     expect(
-      await screen.findByRole('img', { name: '認証アプリ登録用のQRコード' }),
+      await waitRendered(() =>
+        screen.getByRole('img', { name: '認証アプリ登録用のQRコード' }),
+      ),
     ).toBeTruthy();
     expect(
       screen.getByRole('heading', { name: '認証アプリを登録' }),
@@ -171,7 +173,7 @@ describe('login second factor', () => {
       screen.getByRole('button', { name: '登録を完了する' }),
     );
     for (const code of recoveryCodes)
-      expect(await screen.findByText(code)).toBeTruthy();
+      expect(await waitRendered(() => screen.getByText(code))).toBeTruthy();
     expect(window.location.href).toBe('https://writer.example.test/login');
     expect(
       calls.find(
@@ -179,7 +181,7 @@ describe('login second factor', () => {
       )?.body,
     ).toEqual({ challengeToken: 'challenge-enroll', code: '654321' });
     await userEvent.click(screen.getByRole('button', { name: '次へ' }));
-    await waitFor(() => expect(window.location.href).toBe('/acme/series'));
+    await waitRendered(() => expect(window.location.href).toBe('/acme/series'));
   });
 
   it('says two-factor authentication is unavailable when the server has no key', async () => {
@@ -201,7 +203,9 @@ describe('login second factor', () => {
     render(<LoginScreen />);
     await fillPassword();
     expect(
-      await screen.findByText('二要素認証は現在利用できません'),
+      await waitRendered(() =>
+        screen.getByText('二要素認証は現在利用できません'),
+      ),
     ).toBeTruthy();
   });
 });
@@ -227,7 +231,9 @@ describe('invitation acceptance with a required second factor', () => {
       screen.getByRole('button', { name: '招待を受け入れる' }),
     );
     expect(
-      await screen.findByRole('img', { name: '認証アプリ登録用のQRコード' }),
+      await waitRendered(() =>
+        screen.getByRole('img', { name: '認証アプリ登録用のQRコード' }),
+      ),
     ).toBeTruthy();
     expect(screen.getByLabelText('認証コード')).toBeTruthy();
   });

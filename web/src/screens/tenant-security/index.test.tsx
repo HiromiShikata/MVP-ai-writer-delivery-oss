@@ -1,15 +1,10 @@
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installFetchRoutes } from '../../fetchRouteStub';
 import TenantSecurityScreen from './index';
+import { waitRendered } from '../../testing/waitRendered';
 
 const members = [
   {
@@ -66,12 +61,16 @@ describe('TenantSecurityScreen', () => {
       'PUT /api/tenants/acme/security': (body) => ({ body }),
     });
     renderScreen();
-    const checkbox = await screen.findByRole('checkbox', {
-      name: '全ユーザーに二要素認証を必須にする',
-    });
+    const checkbox = await waitRendered(() =>
+      screen.getByRole('checkbox', {
+        name: '全ユーザーに二要素認証を必須にする',
+      }),
+    );
     await userEvent.click(checkbox);
     await userEvent.click(screen.getByRole('button', { name: '保存' }));
-    expect(await screen.findByText('保存しました')).toBeTruthy();
+    expect(
+      await waitRendered(() => screen.getByText('保存しました')),
+    ).toBeTruthy();
     expect(
       calls.find((call) => call.key === 'PUT /api/tenants/acme/security')?.body,
     ).toEqual({
@@ -86,14 +85,16 @@ describe('TenantSecurityScreen', () => {
       }),
     });
     renderScreen();
-    expect(await screen.findByText('認証アプリ未登録 1 名')).toBeTruthy();
-    const enrolledRow = (await screen.findByText('山本 花子')).closest(
-      'tr',
-    ) as HTMLElement;
+    expect(
+      await waitRendered(() => screen.getByText('認証アプリ未登録 1 名')),
+    ).toBeTruthy();
+    const enrolledRow = (
+      await waitRendered(() => screen.getByText('山本 花子'))
+    ).closest('tr') as HTMLElement;
     expect(within(enrolledRow).getByText('登録済み')).toBeTruthy();
-    const pendingRow = (await screen.findByText('鈴木 健')).closest(
-      'tr',
-    ) as HTMLElement;
+    const pendingRow = (
+      await waitRendered(() => screen.getByText('鈴木 健'))
+    ).closest('tr') as HTMLElement;
     expect(within(pendingRow).getByText('未登録')).toBeTruthy();
   });
 
@@ -107,14 +108,14 @@ describe('TenantSecurityScreen', () => {
       }),
     });
     renderScreen();
-    const row = (await screen.findByText('山本 花子')).closest(
-      'tr',
-    ) as HTMLElement;
+    const row = (
+      await waitRendered(() => screen.getByText('山本 花子'))
+    ).closest('tr') as HTMLElement;
     await userEvent.click(
       within(row).getByRole('button', { name: '二要素認証をリセット' }),
     );
     await userEvent.click(screen.getByRole('button', { name: '確認' }));
-    await waitFor(() =>
+    await waitRendered(() =>
       expect(
         calls.some(
           (call) =>
@@ -123,7 +124,9 @@ describe('TenantSecurityScreen', () => {
       ).toBe(true),
     );
     expect(
-      await screen.findByText('二要素認証をリセットしました'),
+      await waitRendered(() =>
+        screen.getByText('二要素認証をリセットしました'),
+      ),
     ).toBeTruthy();
   });
 
@@ -135,7 +138,9 @@ describe('TenantSecurityScreen', () => {
       }),
     });
     renderScreen();
-    expect(await screen.findByText('権限がありません')).toBeTruthy();
+    expect(
+      await waitRendered(() => screen.getByText('権限がありません')),
+    ).toBeTruthy();
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });
