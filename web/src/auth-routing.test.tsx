@@ -179,9 +179,7 @@ describe('authentication routing', () => {
         ),
       ).toBe(false);
       if (!isSuperAdmin)
-        expect(
-          document.querySelector('.tenant-switcher'),
-        ).not.toHaveTextContent('account');
+        expect(document.querySelector('.tenant-switcher')).toBeNull();
     },
   );
 });
