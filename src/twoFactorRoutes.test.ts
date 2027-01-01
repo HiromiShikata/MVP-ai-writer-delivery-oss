@@ -235,6 +235,35 @@ describe('two-factor login and enrollment', () => {
     expect(response.headers.get('set-cookie')).toBeNull();
   });
 
+  it('rejects a malformed enrollment code with a valid required-tenant challenge while the flag is off', async () => {
+    const context = await createTestingApp({
+      articleDeliveryEnabled: true,
+      selfSignupEnabled: false,
+    });
+    await context.dependencies.database
+      .prepare('UPDATE tenants SET require_totp=1 WHERE slug=?')
+      .bind(tenantSlug)
+      .run();
+    const challenge = await passwordChallenge(
+      context,
+      ownerEmail,
+      ownerPassword,
+    );
+    expect(challenge.response.status).toBe(200);
+    expect(challenge.body).toEqual({
+      enrollmentRequired: true,
+      challengeToken: expect.any(String),
+    });
+    const response = await context.app.request(
+      '/api/session/totp/enrollment/confirm',
+      json('POST', {
+        challengeToken: challenge.body.challengeToken,
+        code: 'abc',
+      }),
+    );
+    expect(response.status).toBe(400);
+  });
+
   it('hides account and tenant TOTP APIs while self-signup is disabled', async () => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
