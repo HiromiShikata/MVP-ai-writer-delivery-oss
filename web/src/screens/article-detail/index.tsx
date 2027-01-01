@@ -22,6 +22,7 @@ import { apiRequest } from '../../lib/api';
 import { useResource } from '../../lib/useResource';
 import { useSession } from '../../lib/useSession';
 import { WriterReaderPanel } from '../../components/WriterReaderPanel';
+import type { WriterComposition } from '../../components/WriterCompositionCards';
 import { useTenantSlug } from '../../lib/useTenantSlug';
 import type {
   ArticleRevision,
@@ -43,7 +44,7 @@ type ArticleDetailResponse = {
       | 'delivered';
     seriesTitle: string;
   };
-  revisions: ArticleRevision[];
+  revisions: (ArticleRevision & { composition?: WriterComposition | null })[];
   reviews: Review[];
   deliveries: Delivery[];
   deliveryChannels: { id: string; name: string; readerDescription: string }[];
@@ -89,16 +90,17 @@ export default function ArticleDetail(): JSX.Element {
   const [writerRevisionMessage, setWriterRevisionMessage] = useState('');
   const detail = resource.data;
   const revision =
-    detail?.revisions.find(
-      (item) => item.number === requestedRevisionNumber,
-    ) ?? detail?.revisions.at(-1);
+    detail?.revisions.find((item) => item.number === requestedRevisionNumber) ??
+    detail?.revisions.at(-1);
   const savedSetting = revision
     ? detail?.revisionSettings?.find(
         (setting) => setting.revisionId === revision.id,
       )
     : undefined;
   const changeTab = (next: string) =>
-    navigate(`/${tenantSlug}/articles/${id}?tab=${next}&revision=${revision?.number ?? ''}`);
+    navigate(
+      `/${tenantSlug}/articles/${id}?tab=${next}&revision=${revision?.number ?? ''}`,
+    );
   const approve = async () => {
     if (!revision) return;
     await apiRequest(`/api/tenants/${tenantSlug}/articles/${id}/approval`, {
@@ -255,6 +257,7 @@ export default function ArticleDetail(): JSX.Element {
           }
           channels={savedSetting?.channels ?? detail.deliveryChannels}
           isCurrentSettings={!savedSetting}
+          composition={revision.composition ?? null}
         />
       )}
       {tab === 'deliveries' && (

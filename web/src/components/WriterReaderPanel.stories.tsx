@@ -54,6 +54,35 @@ export const MultilinePersona: Story = {
   },
 };
 
+export const WithComposition: Story = {
+  args: {
+    composition: {
+      subjectCandidates: [
+        {
+          rank: 1,
+          subject: '会場で見つけた三つの工夫',
+          impression: '具体的で中身が想像できる',
+        },
+        {
+          rank: 2,
+          subject: '展示会に行けなかった人へ',
+          impression: '読む相手がはっきりしている',
+        },
+      ],
+      selectedSubject: '会場で見つけた三つの工夫',
+      selectionReason: '具体的な中身が名前から分かるため。',
+      readerFeedback: {
+        stoppedAt: null,
+        likedLines: ['ブースの前で足が止まった。'],
+        unneededLines: [],
+        takeaway: '場面から入ると読み進められる。',
+        interestScore: 7,
+        learningScore: 6,
+      },
+    },
+  },
+};
+
 export const WithoutStyleGuide: Story = {
   args: { styleGuide: null, channels: [] },
 };

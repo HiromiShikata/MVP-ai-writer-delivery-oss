@@ -1,4 +1,9 @@
 import { Card, CardContent, CardHeader, Table } from './ui';
+import {
+  WriterFeedbackCard,
+  WriterSubjectCard,
+  type WriterComposition,
+} from './WriterCompositionCards';
 
 export type WriterReaderPanelWriter = {
   id: string;
@@ -23,12 +28,14 @@ export function WriterReaderPanel({
   styleGuide,
   channels,
   isCurrentSettings = false,
+  composition = null,
 }: {
   tenantSlug: string;
   writer: WriterReaderPanelWriter | null;
   styleGuide: WriterReaderPanelStyleGuide;
   channels: WriterReaderPanelChannel[];
   isCurrentSettings?: boolean;
+  composition?: WriterComposition | null;
 }): JSX.Element {
   return (
     <>
@@ -52,6 +59,13 @@ export function WriterReaderPanel({
           )}
         </CardContent>
       </Card>
+      {composition && (
+        <WriterSubjectCard
+          subjectCandidates={composition.subjectCandidates}
+          selectedSubject={composition.selectedSubject}
+          selectionReason={composition.selectionReason}
+        />
+      )}
       <Card className="writer-reader-style-guide">
         <CardHeader>
           <h2>ライタースタイルガイド</h2>
@@ -75,6 +89,9 @@ export function WriterReaderPanel({
           )}
         </CardContent>
       </Card>
+      {composition && (
+        <WriterFeedbackCard readerFeedback={composition.readerFeedback} />
+      )}
       <Card>
         <CardHeader>
           <h2>読者</h2>
