@@ -49,6 +49,15 @@ describe('AccountSecurityScreen status', () => {
     ).toBeTruthy();
   });
 
+  it('places the setup button in its own action row, apart from the status', async () => {
+    installFetchRoutes({ 'GET /api/me/totp': () => ({ body: unenrolled }) });
+    renderScreen();
+    const setup = await waitRendered(() =>
+      screen.getByRole('button', { name: '認証アプリを設定' }),
+    );
+    expect(setup.closest('.recovery-codes-actions')).not.toBeNull();
+  });
+
   it('offers setup for an unenrolled user', async () => {
     installFetchRoutes({ 'GET /api/me/totp': () => ({ body: unenrolled }) });
     renderScreen();
@@ -153,6 +162,47 @@ describe('AccountSecurityScreen actions', () => {
     ).toEqual({
       code: '654321',
     });
+  });
+
+  it('keeps the factor shown as set up while the recovery codes of a new enrolment are displayed', async () => {
+    installFetchRoutes({
+      'GET /api/me/totp': () => ({ body: unenrolled }),
+      'POST /api/me/totp/enrollment': () => ({
+        body: {
+          qrSvg: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+          expiresAt: '2026-12-28T01:00:00.000Z',
+        },
+      }),
+      'POST /api/me/totp/enrollment/confirm': () => ({
+        body: { enrolled: true, recoveryCodes },
+      }),
+    });
+    renderScreen();
+    await userEvent.click(
+      await waitRendered(() =>
+        screen.getByRole('button', { name: '認証アプリを設定' }),
+      ),
+    );
+    await userEvent.type(
+      screen.getByLabelText('現在のパスワード'),
+      'password-for-test',
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'QRコードを表示' }),
+    );
+    fireEvent.change(
+      await waitRendered(() => screen.getByLabelText('認証コード')),
+      { target: { value: '654321' } },
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: '登録を完了する' }),
+    );
+    expect(
+      await waitRendered(() => screen.getByText(recoveryCodes[0])),
+    ).toBeTruthy();
+    expect(screen.getByText('設定済み')).toBeTruthy();
+    expect(screen.queryByText('未設定')).toBeNull();
+    expect(screen.getByText('回復コードの残り 2 件')).toBeTruthy();
   });
 
   it('reissues recovery codes with the password and a current code', async () => {

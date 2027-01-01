@@ -78,6 +78,21 @@ describe('TenantSecurityScreen', () => {
     });
   });
 
+  it('lays the requirement checkbox and its text on one row', async () => {
+    installFetchRoutes({
+      'GET /api/tenants/acme/security': () => ({
+        body: { requireTotp: false, notEnrolledCount: 1, members },
+      }),
+    });
+    renderScreen();
+    const checkbox = await waitRendered(() =>
+      screen.getByRole('checkbox', {
+        name: '全ユーザーに二要素認証を必須にする',
+      }),
+    );
+    expect(checkbox.closest('.totp-requirement-toggle')).not.toBeNull();
+  });
+
   it('lists each member with the authenticator state and the count not yet enrolled', async () => {
     installFetchRoutes({
       'GET /api/tenants/acme/security': () => ({
