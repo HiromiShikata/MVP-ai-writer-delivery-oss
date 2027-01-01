@@ -103,18 +103,14 @@ const legalDocumentRoutes: Record<string, MockRoute> = {
 
 const signupPassword = 'FixtureApplicantPassword2026';
 
-const fillSignupForm = async (passwordConfirmation: string) => {
-  await userEvent.type(await screen.findByLabelText('氏名'), '試験 申込者');
+const fillSignupForm = async () => {
+  await userEvent.type(await screen.findByLabelText('お名前'), '試験 申込者');
   await userEvent.type(
     screen.getByLabelText('メールアドレス'),
     'applicant@example.test',
   );
   await userEvent.type(screen.getByLabelText('組織名'), '試験 株式会社');
   await userEvent.type(screen.getByLabelText('パスワード'), signupPassword);
-  await userEvent.type(
-    screen.getByLabelText('パスワード（確認）'),
-    passwordConfirmation,
-  );
   for (const checkbox of screen.getAllByRole('checkbox')) {
     await userEvent.click(checkbox);
   }
@@ -183,11 +179,10 @@ describe('login screen sign-up link', () => {
 
 describe('sign-up screen', () => {
   it.each([
-    '氏名',
     'メールアドレス',
+    'お名前',
     '組織名',
     'パスワード',
-    'パスワード（確認）',
   ])('shows a field labelled %s', async (label) => {
     await renderSignupScreen(legalDocumentRoutes);
 
@@ -198,6 +193,14 @@ describe('sign-up screen', () => {
     await renderSignupScreen(legalDocumentRoutes);
 
     expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    expect(screen.getByRole('heading', { name: '新規申込み' })).toBeInTheDocument();
+    expect(screen.queryByText('記事配信')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'ログイン画面へ' })).toHaveAttribute(
+      'href',
+      '/login',
+    );
+    expect(screen.queryByLabelText('パスワード（確認）')).not.toBeInTheDocument();
     const hrefs = (await screen.findAllByRole('link')).map((link) =>
       link.getAttribute('href'),
     );
@@ -230,13 +233,21 @@ describe('sign-up submission', () => {
     });
     window.history.pushState({}, '', '/signup');
     render(<App />);
-    await fillSignupForm(signupPassword);
+    await fillSignupForm();
 
     submitSignupForm();
 
     expect(
-      await screen.findByText('確認メールを送信しました'),
+      await screen.findByText('確認メールを送りました'),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText('applicant@example.test に届いたリンクを開くと申込みが完了します。'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('リンクの有効期限：24時間')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'ログイン画面へ' })).toHaveAttribute(
+      'href',
+      '/login',
+    );
     const [postCall] = postCallsTo(fetchMock, '/api/signup-requests');
     expect(postCall).toBeDefined();
     expect(JSON.parse(String(postCall?.[1]?.body))).toEqual(
@@ -250,20 +261,19 @@ describe('sign-up submission', () => {
     );
   });
 
-  it('shows the version of each document on its consent checkbox label', async () => {
+  it('does not show document versions on its consent checkbox labels', async () => {
     await renderSignupScreen(legalDocumentRoutes);
 
     await waitFor(() =>
-      expect(document.body.textContent).toContain(
-        '利用規約（第3版）に同意します',
-      ),
+      expect(document.body.textContent).toContain('利用規約に同意する'),
     );
+    expect(document.body.textContent).toContain('プライバシーポリシーに同意する');
     expect(document.body.textContent).toContain(
-      'プライバシーポリシー（第5版）に同意します',
+      '特定商取引法に基づく表記に同意する',
     );
-    expect(document.body.textContent).toContain(
-      '特定商取引法に基づく表記（第7版）に同意します',
-    );
+    expect(document.body.textContent).not.toContain('第3版');
+    expect(document.body.textContent).not.toContain('第5版');
+    expect(document.body.textContent).not.toContain('第7版');
   });
 
   it('shows the rate limit message when the API answers 429 signup_rate_limited', async () => {
@@ -283,7 +293,7 @@ describe('sign-up submission', () => {
     });
     window.history.pushState({}, '', '/signup');
     render(<App />);
-    await fillSignupForm(signupPassword);
+    await fillSignupForm();
 
     submitSignupForm();
 
@@ -292,7 +302,7 @@ describe('sign-up submission', () => {
         '同じメールアドレスへの申込みは10分ほど空けてから再度お試しください',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText('確認メールを送信しました')).toBeNull();
+    expect(screen.queryByText('確認メールを送りました')).toBeNull();
   });
 
   it('posts the versions loaded when the form opened, not versions published afterwards', async () => {
@@ -318,12 +328,12 @@ describe('sign-up submission', () => {
         },
       },
     };
-    await fillSignupForm(signupPassword);
+    await fillSignupForm();
 
     submitSignupForm();
 
     expect(
-      await screen.findByText('確認メールを送信しました'),
+      await screen.findByText('確認メールを送りました'),
     ).toBeInTheDocument();
     const [postCall] = postCallsTo(fetchMock, '/api/signup-requests');
     expect(JSON.parse(String(postCall?.[1]?.body))).toEqual(
@@ -333,7 +343,7 @@ describe('sign-up submission', () => {
     );
   });
 
-  it('shows a password mismatch message and does not call the API', async () => {
+  it('submits without a password confirmation field', async () => {
     const fetchMock = installFetch({
       ...unauthenticatedRoutes,
       ...legalDocumentRoutes,
@@ -344,14 +354,12 @@ describe('sign-up submission', () => {
     });
     window.history.pushState({}, '', '/signup');
     render(<App />);
-    await fillSignupForm('FixtureDifferentPassword2026');
+    await fillSignupForm();
 
     submitSignupForm();
 
-    expect(
-      await screen.findByText('パスワードが一致しません'),
-    ).toBeInTheDocument();
-    expect(postCallsTo(fetchMock, '/api/signup-requests')).toHaveLength(0);
+    expect(await screen.findByText('確認メールを送りました')).toBeInTheDocument();
+    expect(postCallsTo(fetchMock, '/api/signup-requests')).toHaveLength(1);
   });
 });
 
@@ -404,7 +412,9 @@ describe('sign-up verification screen', () => {
     render(<App />);
 
     expect(
-      await screen.findByText('この確認リンクは無効または期限切れです'),
+      await screen.findByText(
+        'この確認リンクは無効、使用済み、または期限切れです。',
+      ),
     ).toBeInTheDocument();
   });
 
@@ -482,7 +492,7 @@ describe('sign-up verification screen', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(
-      screen.queryByText('この確認リンクは無効または期限切れです'),
+      screen.queryByText('この確認リンクは無効、使用済み、または期限切れです。'),
     ).not.toBeInTheDocument();
     expect(postCallsTo(fetchMock, '/api/signup-verifications')).toHaveLength(1);
   });
@@ -524,7 +534,7 @@ describe('self sign-up screens while the selfSignupEnabled flag is off', () => {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
       });
-      expect(screen.queryByLabelText('氏名')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('お名前')).not.toBeInTheDocument();
       expect(postCallsTo(fetchMock, '/api/signup-requests')).toHaveLength(0);
       expect(postCallsTo(fetchMock, '/api/signup-verifications')).toHaveLength(
         0,
@@ -547,7 +557,7 @@ describe('self sign-up screens while the selfSignupEnabled flag is on', () => {
 
     render(<App />);
 
-    expect(await screen.findByLabelText('氏名')).toBeInTheDocument();
+    expect(await screen.findByLabelText('お名前')).toBeInTheDocument();
   });
 
   it('renders the verification view on the verification path', async () => {
@@ -571,6 +581,42 @@ describe('self sign-up screens while the selfSignupEnabled flag is on', () => {
 });
 
 describe('unpaid tenant notice', () => {
+  it('shows 未払い for an unpaid tenant in the SuperAdmin tenant list', async () => {
+    installFetch({
+      'GET /api/session': {
+        status: 200,
+        body: {
+          user: {
+            id: 'user-super-admin',
+            name: '管理者',
+            email: 'admin@example.test',
+            isSuperAdmin: true,
+            tenants: [],
+          },
+        },
+      },
+      'GET /api/admin/tenants': {
+        status: 200,
+        body: {
+          items: [
+            {
+              id: 'tenant-unpaid',
+              name: '未払い組織',
+              slug: 'unpaid-tenant',
+              status: 'unpaid',
+            },
+          ],
+          total: 1,
+        },
+      },
+    });
+    window.history.pushState({}, '', '/admin/tenants');
+
+    render(<App />);
+
+    expect(await screen.findByText('未払い')).toBeInTheDocument();
+  });
+
   it('shows the payment notice on a tenant screen when the API answers tenant_unpaid', async () => {
     installFetch({
       'GET /api/session': {
