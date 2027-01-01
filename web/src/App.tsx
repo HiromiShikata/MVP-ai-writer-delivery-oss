@@ -94,7 +94,9 @@ export function App(): JSX.Element {
             path="/account/security"
             element={
               <Protected>
-                <AccountSecurity />
+                <SelfSignupGate>
+                  <AccountSecurity />
+                </SelfSignupGate>
               </Protected>
             }
           />
@@ -102,7 +104,9 @@ export function App(): JSX.Element {
             path="/:slug/settings/security"
             element={
               <Protected>
-                <TenantSecurity />
+                <SelfSignupGate>
+                  <TenantSecurity />
+                </SelfSignupGate>
               </Protected>
             }
           />

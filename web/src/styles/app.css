@@ -527,6 +527,12 @@ button {
     padding: 24px 32px;
   }
   .ui-card-content:has(.ui-table),
+  .ui-card-content:has(.responsive-table) {
+    padding: 0;
+  }
+  .tenant-security-users .ui-card-content:has(.responsive-table) {
+    padding: 24px 32px;
+  }
   .profile-grid {
     grid-template-columns: 1fr;
     gap: 18px;

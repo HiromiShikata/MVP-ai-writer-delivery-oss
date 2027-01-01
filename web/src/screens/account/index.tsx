@@ -2,9 +2,11 @@ import { Card, CardContent, CardHeader, Badge } from '../../components/ui';
 import { PageHeader } from '../../components/Shared';
 import { useSession } from '../../lib/useSession';
 import { useSearchParams } from 'react-router-dom';
+import { useSelfSignupSettings } from '../legal-document/useSelfSignupSettings';
 export default function AccountScreen(): JSX.Element {
   const { user } = useSession();
   const [searchParams] = useSearchParams();
+  const signupSettings = useSelfSignupSettings();
   const requestedTenant = searchParams.get('tenant');
   const tenant =
     user?.tenants.find((item) => item.slug === requestedTenant) ??
@@ -35,21 +37,23 @@ export default function AccountScreen(): JSX.Element {
           </div>
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <h2>セキュリティ</h2>
-        </CardHeader>
-        <CardContent>
-          <div className="account-security-links">
-            <a href="/account/security">二要素認証</a>
-            {tenant?.isOwner && (
-              <a href={`/${tenant.slug}/settings/security`}>
-                テナントのセキュリティ設定
-              </a>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      {signupSettings.kind === 'loaded' && signupSettings.selfSignupEnabled && (
+        <Card>
+          <CardHeader>
+            <h2>セキュリティ</h2>
+          </CardHeader>
+          <CardContent>
+            <div className="account-security-links">
+              <a href="/account/security">二要素認証</a>
+              {tenant?.isOwner && (
+                <a href={`/${tenant.slug}/settings/security`}>
+                  テナントのセキュリティ設定
+                </a>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </>
   );
 }

@@ -631,7 +631,10 @@ describe('two-factor administration and recovery', () => {
   });
 
   it('answers 503 two_factor_unavailable for enrolment, and blocks a required-tenant password login, when no key is set', async () => {
-    const context = await createTestingApp({ totpEncryptionKey: null });
+    const context = await createTestingApp({
+      totpEncryptionKey: null,
+      selfSignupEnabled: true,
+    });
     const { app, dependencies } = context;
     const cookie = await signIn(app, ownerEmail, ownerPassword);
     const enrolment = await app.request(
@@ -652,7 +655,10 @@ describe('two-factor administration and recovery', () => {
   });
 
   it('refuses to require two-factor login while no key is set, and still accepts turning the requirement off', async () => {
-    const context = await createTestingApp({ totpEncryptionKey: null });
+    const context = await createTestingApp({
+      totpEncryptionKey: null,
+      selfSignupEnabled: true,
+    });
     const { app, dependencies } = context;
     const cookie = await signIn(app, ownerEmail, ownerPassword);
     const tenantId = await tenantIdOf(dependencies.database);

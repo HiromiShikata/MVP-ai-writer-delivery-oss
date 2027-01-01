@@ -61,29 +61,31 @@ export function TenantSecurityView({
           </Button>
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <h2>ユーザー</h2>
-        </CardHeader>
-        <CardContent>
-          <p>
-            <span className="badge">
-              認証アプリ未登録 {notEnrolledCount} 名
-            </span>
-          </p>
-          <ResponsiveTable
-            headers={['名前', 'メール', '認証アプリ', '操作']}
-            rows={users.map((user) => [
-              user.name,
-              user.email,
-              user.authenticatorActive ? '登録済み' : '未登録',
-              <Button key={user.id} onClick={() => onRequestReset(user)}>
-                二要素認証をリセット
-              </Button>,
-            ])}
-          />
-        </CardContent>
-      </Card>
+      <div className="tenant-security-users">
+        <Card>
+          <CardHeader>
+            <h2>ユーザー</h2>
+          </CardHeader>
+          <CardContent>
+            <p>
+              <span className="badge">
+                認証アプリ未登録 {notEnrolledCount} 名
+              </span>
+            </p>
+            <ResponsiveTable
+              headers={['名前', 'メール', '認証アプリ', '操作']}
+              rows={users.map((user) => [
+                user.name,
+                user.email,
+                user.authenticatorActive ? '登録済み' : '未登録',
+                <Button key={user.id} onClick={() => onRequestReset(user)}>
+                  二要素認証をリセット
+                </Button>,
+              ])}
+            />
+          </CardContent>
+        </Card>
+      </div>
       {resetTarget && (
         <ConfirmDialog
           title="二要素認証のリセット"

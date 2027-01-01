@@ -25,5 +25,4 @@ export type UserTotpCredentialRepository = {
   ): Promise<boolean>;
   findAttemptGuard(userId: string): Promise<UserTotpAttemptGuard | null>;
   saveAttemptGuard(guard: UserTotpAttemptGuard): Promise<void>;
-  findUnenrolledMemberUserIds(tenantId: string): Promise<string[]>;
 };

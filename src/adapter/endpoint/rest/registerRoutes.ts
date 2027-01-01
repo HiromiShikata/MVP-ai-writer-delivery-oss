@@ -195,8 +195,15 @@ export function registerRestRoutes(
     const isSignupPath =
       path === '/api/signup-requests' || path === '/api/signup-verifications';
     const isPublicSettingsPath = path === '/api/public-settings';
+    const sessionPaths = [
+      '/api/session',
+      '/api/session/totp',
+      '/api/session/totp/enrollment',
+      '/api/session/totp/enrollment/confirm',
+      '/api/session/recovery-code',
+    ];
     const isSessionPath =
-      path === '/api/session' && dependencies.selfSignupEnabled;
+      dependencies.selfSignupEnabled && sessionPaths.includes(path);
     if (
       !dependencies.articleDeliveryEnabled &&
       !isLegalDocumentPath &&
@@ -838,9 +845,14 @@ export function registerRestRoutes(
   app.post('/api/session/totp/enrollment', async (context) => {
     const body = await parseBody(context.req.raw);
     if (typeof body.challengeToken !== 'string')
-      return error('invalid_request', '入力内容を確認してください', 400);
+      return dependencies.selfSignupEnabled
+        ? error('invalid_request', '入力内容を確認してください', 400)
+        : context.notFound();
     const found = await challengeFrom(body.challengeToken, 'enrollment');
-    if (!found) return error('invalidCredentials', '認証に失敗しました', 401);
+    if (!found)
+      return dependencies.selfSignupEnabled
+        ? error('invalidCredentials', '認証に失敗しました', 401)
+        : context.notFound();
     const user = await activeUserById(found.challenge.userId);
     if (!user) return error('invalidCredentials', '認証に失敗しました', 401);
     const cipher = await totpCipher();
@@ -859,10 +871,17 @@ export function registerRestRoutes(
   });
   app.post('/api/session/totp/enrollment/confirm', async (context) => {
     const body = await parseBody(context.req.raw);
-    if (typeof body.challengeToken !== 'string' || !isSixDigitBody(body.code))
+    if (typeof body.challengeToken !== 'string')
+      return dependencies.selfSignupEnabled
+        ? error('invalid_request', '入力内容を確認してください', 400)
+        : context.notFound();
+    if (!isSixDigitBody(body.code))
       return error('invalid_request', '入力内容を確認してください', 400);
     const found = await challengeFrom(body.challengeToken, 'enrollment');
-    if (!found) return error('invalidCredentials', '認証に失敗しました', 401);
+    if (!found)
+      return dependencies.selfSignupEnabled
+        ? error('invalidCredentials', '認証に失敗しました', 401)
+        : context.notFound();
     const user = await activeUserById(found.challenge.userId);
     if (!user) return error('invalidCredentials', '認証に失敗しました', 401);
     const cipher = await totpCipher();
@@ -887,6 +906,7 @@ export function registerRestRoutes(
     });
   });
   app.get('/api/me/totp', async (context) => {
+    if (!dependencies.selfSignupEnabled) return context.notFound();
     const user = await userFromRequest(context.req.raw);
     if (!user) return error('unauthorized', 'ログインが必要です', 401);
     const credential = await totpCredentialRepository.findByUserId(
@@ -905,6 +925,7 @@ export function registerRestRoutes(
     });
   });
   app.post('/api/me/totp/enrollment', async (context) => {
+    if (!dependencies.selfSignupEnabled) return context.notFound();
     const user = await userFromRequest(context.req.raw);
     if (!user) return error('unauthorized', 'ログインが必要です', 401);
     const body = await parseBody(context.req.raw);
@@ -925,6 +946,7 @@ export function registerRestRoutes(
     return json({ qrSvg: result.qrSvg, expiresAt: result.expiresAt });
   });
   app.post('/api/me/totp/enrollment/confirm', async (context) => {
+    if (!dependencies.selfSignupEnabled) return context.notFound();
     const user = await userFromRequest(context.req.raw);
     if (!user) return error('unauthorized', 'ログインが必要です', 401);
     const body = await parseBody(context.req.raw);
@@ -949,6 +971,7 @@ export function registerRestRoutes(
     );
   });
   app.post('/api/me/totp/recovery-codes', async (context) => {
+    if (!dependencies.selfSignupEnabled) return context.notFound();
     const user = await userFromRequest(context.req.raw);
     if (!user) return error('unauthorized', 'ログインが必要です', 401);
     const body = await parseBody(context.req.raw);
@@ -974,6 +997,7 @@ export function registerRestRoutes(
     return error('reauthentication_required', '再認証が必要です', 403);
   });
   app.delete('/api/me/totp', async (context) => {
+    if (!dependencies.selfSignupEnabled) return context.notFound();
     const user = await userFromRequest(context.req.raw);
     if (!user) return error('unauthorized', 'ログインが必要です', 401);
     const body = await parseBody(context.req.raw);
@@ -1009,6 +1033,7 @@ export function registerRestRoutes(
     return error('reauthentication_required', '再認証が必要です', 403);
   });
   app.get('/api/tenants/:slug/security', async (context) => {
+    if (!dependencies.selfSignupEnabled) return context.notFound();
     const guard = await ownerTenantGuard(
       context.req.raw,
       context.req.param('slug'),
@@ -1019,6 +1044,7 @@ export function registerRestRoutes(
     );
   });
   app.put('/api/tenants/:slug/security', async (context) => {
+    if (!dependencies.selfSignupEnabled) return context.notFound();
     const guard = await ownerTenantGuard(
       context.req.raw,
       context.req.param('slug'),
@@ -1033,8 +1059,6 @@ export function registerRestRoutes(
       await tenantTotpRequirementUpdate(
         {
           tenantRepository,
-          credentialRepository: totpCredentialRepository,
-          sessionRepository,
           auditLogRepository,
           clock: dependencies.clock,
         },
@@ -1047,6 +1071,7 @@ export function registerRestRoutes(
     );
   });
   app.post('/api/tenants/:slug/users/:userId/totp-reset', async (context) => {
+    if (!dependencies.selfSignupEnabled) return context.notFound();
     const guard = await ownerTenantGuard(
       context.req.raw,
       context.req.param('slug'),

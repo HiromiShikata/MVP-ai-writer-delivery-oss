@@ -191,18 +191,6 @@ export class D1UserTotpCredentialRepository implements UserTotpCredentialReposit
       .run();
   }
 
-  public async findUnenrolledMemberUserIds(
-    tenantId: string,
-  ): Promise<string[]> {
-    const rows = await this.database
-      .prepare(
-        "SELECT DISTINCT ur.user_id AS user_id FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE r.tenant_id=? AND ur.status='active' AND ur.user_id NOT IN (SELECT user_id FROM user_totp_credentials WHERE status='active')",
-      )
-      .bind(tenantId)
-      .all<{ user_id: string }>();
-    return rows.results.map((row) => row.user_id);
-  }
-
   private insertRecoveryCode(code: UserRecoveryCode): D1PreparedStatement {
     return this.database
       .prepare(
