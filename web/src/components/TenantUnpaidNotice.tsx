@@ -3,7 +3,7 @@ export function TenantUnpaidNotice(): JSX.Element {
     <section className="state-view">
       <h1>お支払いが必要です</h1>
       <p>
-        お支払いが完了するまで、このテナントの記事の作成と配信は利用できません。
+        お支払いが完了するまで、この組織の機能は利用できません。
       </p>
     </section>
   );

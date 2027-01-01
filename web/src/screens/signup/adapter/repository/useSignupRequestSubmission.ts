@@ -80,7 +80,7 @@ export function useSignupRequestSubmission(): {
           consent,
         }),
       });
-      setState({ kind: 'sent' });
+      setState({ kind: 'sent', email: values.email });
     } catch (reason) {
       setState({ kind: 'failed', message: submissionFailureMessage(reason) });
     }

@@ -4,17 +4,13 @@ import {
   legalDocumentSlugs,
   legalDocumentTitles,
 } from '../../../../lib/legalDocumentSlug';
-import type {
-  SignupConsentVersions,
-  SignupRequestFormValues,
-} from '../../domain/signupRequestForm';
+import type { SignupRequestFormValues } from '../../domain/signupRequestForm';
 
 const readValues = (form: FormData): SignupRequestFormValues => ({
   ownerName: String(form.get('ownerName') ?? ''),
   email: String(form.get('email') ?? ''),
   tenantName: String(form.get('tenantName') ?? ''),
   password: String(form.get('password') ?? ''),
-  passwordConfirmation: String(form.get('passwordConfirmation') ?? ''),
   termsOfServiceAgreed: form.get('termsOfServiceAgreed') === 'on',
   privacyPolicyAgreed: form.get('privacyPolicyAgreed') === 'on',
   specifiedCommercialTransactionsAgreed:
@@ -24,18 +20,15 @@ const readValues = (form: FormData): SignupRequestFormValues => ({
 export function SignupRequestForm({
   errorMessage,
   submitting,
-  consentVersions,
   onSubmit,
 }: {
   errorMessage: string;
-  consentVersions: SignupConsentVersions | null;
   submitting: boolean;
   onSubmit: (values: SignupRequestFormValues) => void;
 }): JSX.Element {
   return (
-    <div className="auth-page">
-      <section className="auth-card">
-        <div className="auth-product">記事配信</div>
+    <div className="auth-page signup-auth-page">
+      <section className="auth-card signup-auth-card">
         <h1>新規申込み</h1>
         <form
           onSubmit={(event) => {
@@ -43,11 +36,11 @@ export function SignupRequestForm({
             onSubmit(readValues(new FormData(event.currentTarget)));
           }}
         >
-          <FormField label="氏名">
-            <Input name="ownerName" autoComplete="name" required />
-          </FormField>
           <FormField label="メールアドレス">
             <Input name="email" type="email" autoComplete="email" required />
+          </FormField>
+          <FormField label="お名前">
+            <Input name="ownerName" autoComplete="name" required />
           </FormField>
           <FormField label="組織名">
             <Input name="tenantName" required />
@@ -55,14 +48,6 @@ export function SignupRequestForm({
           <FormField label="パスワード">
             <Input
               name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-            />
-          </FormField>
-          <FormField label="パスワード（確認）">
-            <Input
-              name="passwordConfirmation"
               type="password"
               autoComplete="new-password"
               required
@@ -78,9 +63,7 @@ export function SignupRequestForm({
               >
                 {legalDocumentTitles.terms_of_service}
               </a>
-              {consentVersions &&
-                `（第${consentVersions.termsOfServiceVersion}版）`}
-              に同意します
+              に同意する
             </span>
           </label>
           <label className="consent-field">
@@ -93,9 +76,7 @@ export function SignupRequestForm({
               >
                 {legalDocumentTitles.privacy_policy}
               </a>
-              {consentVersions &&
-                `（第${consentVersions.privacyPolicyVersion}版）`}
-              に同意します
+              に同意する
             </span>
           </label>
           <label className="consent-field">
@@ -112,16 +93,17 @@ export function SignupRequestForm({
               >
                 {legalDocumentTitles.specified_commercial_transactions}
               </a>
-              {consentVersions &&
-                `（第${consentVersions.specifiedCommercialTransactionsVersion}版）`}
-              に同意します
+              に同意する
             </span>
           </label>
           {errorMessage && <p className="field-error">{errorMessage}</p>}
           <Button variant="primary" type="submit" disabled={submitting}>
-            申込む
+            確認メールを送る
           </Button>
         </form>
+        <a className="auth-link" href="/login">
+          ログイン画面へ
+        </a>
       </section>
     </div>
   );

@@ -364,6 +364,20 @@ button {
   text-align: center;
   text-decoration: none;
 }
+.signup-auth-card {
+  width: min(440px, 100%);
+  padding: 28px 24px;
+}
+.signup-auth-card h1 {
+  margin-bottom: 24px;
+  font-size: 24px;
+}
+.signup-auth-card form {
+  gap: 16px;
+}
+.signup-auth-card form > .ui-button {
+  margin-top: 0;
+}
 .auth-description {
   margin: -20px 0 38px;
   color: #555;

@@ -1,12 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { SignupRequestForm } from './SignupRequestForm';
 
-const consentVersions = {
-  termsOfServiceVersion: 3,
-  privacyPolicyVersion: 5,
-  specifiedCommercialTransactionsVersion: 7,
-};
-
 const meta = {
   title: '画面/新規申込み/申込みフォーム',
   component: SignupRequestForm,
@@ -19,16 +13,15 @@ export const Editing: Story = {
   args: {
     errorMessage: '',
     submitting: false,
-    consentVersions,
     onSubmit: () => undefined,
   },
 };
 
-export const PasswordMismatch: Story = {
+export const RateLimited: Story = {
   args: {
-    errorMessage: 'パスワードが一致しません',
+    errorMessage:
+      '同じメールアドレスへの申込みは10分ほど空けてから再度お試しください',
     submitting: false,
-    consentVersions,
     onSubmit: () => undefined,
   },
 };
@@ -37,7 +30,6 @@ export const Submitting: Story = {
   args: {
     errorMessage: '',
     submitting: true,
-    consentVersions,
     onSubmit: () => undefined,
   },
 };

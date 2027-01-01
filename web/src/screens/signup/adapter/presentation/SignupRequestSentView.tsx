@@ -1,13 +1,13 @@
-export function SignupRequestSentView(): JSX.Element {
+export function SignupRequestSentView({ email }: { email: string }): JSX.Element {
   return (
-    <div className="auth-page">
-      <section className="auth-card">
-        <div className="auth-product">記事配信</div>
-        <h1>新規申込み</h1>
-        <p className="success-message">確認メールを送信しました</p>
-        <p className="auth-description">
-          メールに記載のリンクを24時間以内に開いてください
-        </p>
+    <div className="auth-page signup-auth-page">
+      <section className="auth-card signup-auth-card">
+        <h1>確認メールを送りました</h1>
+        <p>{email} に届いたリンクを開くと申込みが完了します。</p>
+        <p>リンクの有効期限：24時間</p>
+        <a className="auth-link" href="/login">
+          ログイン画面へ
+        </a>
       </section>
     </div>
   );

@@ -51,6 +51,7 @@ export function StatusBadge({
 }: {
   status:
     | 'active'
+    | 'unpaid'
     | 'suspended'
     | 'approved'
     | 'awaitingApproval'
@@ -62,6 +63,7 @@ export function StatusBadge({
 }): JSX.Element {
   const labels = {
     active: '有効',
+    unpaid: '未払い',
     suspended: '停止中',
     approved: '承認済み',
     awaitingApproval: '承認待ち',

@@ -9,4 +9,6 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Sent: Story = {};
+export const Sent: Story = {
+  args: { email: 'applicant@example.com' },
+};
