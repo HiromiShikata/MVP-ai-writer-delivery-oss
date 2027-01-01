@@ -875,15 +875,15 @@ export function registerRestRoutes(
       return dependencies.selfSignupEnabled
         ? error('invalid_request', '入力内容を確認してください', 400)
         : context.notFound();
-    if (dependencies.selfSignupEnabled && !isSixDigitBody(body.code))
-      return error('invalid_request', '入力内容を確認してください', 400);
+    if (!isSixDigitBody(body.code))
+      return dependencies.selfSignupEnabled
+        ? error('invalid_request', '入力内容を確認してください', 400)
+        : context.notFound();
     const found = await challengeFrom(body.challengeToken, 'enrollment');
     if (!found)
       return dependencies.selfSignupEnabled
         ? error('invalidCredentials', '認証に失敗しました', 401)
         : context.notFound();
-    if (!isSixDigitBody(body.code))
-      return error('invalid_request', '入力内容を確認してください', 400);
     const user = await activeUserById(found.challenge.userId);
     if (!user) return error('invalidCredentials', '認証に失敗しました', 401);
     const cipher = await totpCipher();
