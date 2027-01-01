@@ -29,6 +29,7 @@ export function WriterReaderPanel({
   channels,
   isCurrentSettings = false,
   composition = null,
+  compositionRevisionNumber = null,
 }: {
   tenantSlug: string;
   writer: WriterReaderPanelWriter | null;
@@ -36,6 +37,7 @@ export function WriterReaderPanel({
   channels: WriterReaderPanelChannel[];
   isCurrentSettings?: boolean;
   composition?: WriterComposition | null;
+  compositionRevisionNumber?: number | null;
 }): JSX.Element {
   const styleGuideHasQuote =
     styleGuide?.items.some((item) => item.quote.trim() !== '') ?? false;
@@ -64,11 +66,12 @@ export function WriterReaderPanel({
           )}
         </CardContent>
       </Card>
-      {composition && (
+      {composition && compositionRevisionNumber !== null && (
         <WriterSubjectCard
           subjectCandidates={composition.subjectCandidates}
           selectedSubject={composition.selectedSubject}
           selectionReason={composition.selectionReason}
+          revisionNumber={compositionRevisionNumber}
         />
       )}
       <Card className="writer-reader-style-guide">
@@ -94,8 +97,11 @@ export function WriterReaderPanel({
           )}
         </CardContent>
       </Card>
-      {composition && (
-        <WriterFeedbackCard readerFeedback={composition.readerFeedback} />
+      {composition && compositionRevisionNumber !== null && (
+        <WriterFeedbackCard
+          readerFeedback={composition.readerFeedback}
+          revisionNumber={compositionRevisionNumber}
+        />
       )}
       <Card>
         <CardHeader>

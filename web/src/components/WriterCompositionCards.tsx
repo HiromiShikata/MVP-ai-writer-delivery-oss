@@ -31,10 +31,12 @@ export function WriterSubjectCard({
   subjectCandidates,
   selectedSubject,
   selectionReason,
+  revisionNumber,
 }: {
   subjectCandidates: WriterCompositionSubjectCandidate[];
   selectedSubject: string;
   selectionReason: string;
+  revisionNumber: number;
 }): JSX.Element {
   const initialCandidates = subjectCandidates.slice(
     0,
@@ -69,6 +71,9 @@ export function WriterSubjectCard({
     <Card className="writer-subject-card">
       <CardHeader>
         <h2>件名の選び方</h2>
+        <p className="writer-composition-source">
+          版 {revisionNumber} を書いたときの記録
+        </p>
       </CardHeader>
       <CardContent>
         <p
@@ -94,8 +99,10 @@ export function WriterSubjectCard({
 
 export function WriterFeedbackCard({
   readerFeedback,
+  revisionNumber,
 }: {
   readerFeedback: WriterCompositionReaderFeedback;
+  revisionNumber: number;
 }): JSX.Element {
   const renderLines = (lines: string[]) =>
     lines.length === 0 ? (
@@ -111,6 +118,9 @@ export function WriterFeedbackCard({
     <Card className="writer-reader-feedback">
       <CardHeader>
         <h2>読者役の感想</h2>
+        <p className="writer-composition-source">
+          版 {revisionNumber} を書いたときの記録
+        </p>
       </CardHeader>
       <CardContent>
         <h3>読むのをやめた文</h3>

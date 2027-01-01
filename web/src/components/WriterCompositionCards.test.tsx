@@ -23,6 +23,7 @@ describe('WriterSubjectCard', () => {
         subjectCandidates={candidates(15)}
         selectedSubject="件名 2"
         selectionReason="理由"
+        revisionNumber={1}
       />,
     );
     const details = container.querySelector('details');
@@ -44,6 +45,7 @@ describe('WriterSubjectCard', () => {
         subjectCandidates={candidates(3)}
         selectedSubject="件名 2"
         selectionReason="読者に合うため"
+        revisionNumber={1}
       />,
     );
     const selected = container.querySelector('.writer-subject-selected');
@@ -67,6 +69,7 @@ describe('WriterSubjectCard', () => {
         subjectCandidates={[{ rank: 1, subject: long, impression: long }]}
         selectedSubject={long}
         selectionReason={long}
+        revisionNumber={1}
       />,
     );
     const item = container.querySelector('.writer-subject-list > li');
@@ -81,6 +84,7 @@ describe('WriterSubjectCard item spacing', () => {
         subjectCandidates={candidates(2)}
         selectedSubject="件名 1"
         selectionReason="理由"
+        revisionNumber={1}
       />,
     );
     const item = container.querySelector('.writer-subject-list > li');
@@ -102,6 +106,7 @@ describe('WriterFeedbackCard', () => {
           interestScore: 8,
           learningScore: 5,
         }}
+        revisionNumber={1}
       />,
     );
     expect(screen.getByText('最後まで読んだ')).toBeTruthy();
@@ -119,10 +124,40 @@ describe('WriterFeedbackCard', () => {
           interestScore: 3,
           learningScore: 4,
         }}
+        revisionNumber={1}
       />,
     );
     expect(screen.getByText('ここでやめた文')).toBeTruthy();
     expect(screen.getByText('良い文')).toBeTruthy();
     expect(screen.getByText('削る文')).toBeTruthy();
+  });
+});
+
+describe('composition record label', () => {
+  it('names the revision that the subject choice and the reader feedback were written for', () => {
+    render(
+      <>
+        <WriterSubjectCard
+          subjectCandidates={[
+            { rank: 1, subject: '架空の件名', impression: '架空の印象' },
+          ]}
+          selectedSubject="架空の件名"
+          selectionReason="7人の読者のうち6人が選び、合計21点"
+          revisionNumber={3}
+        />
+        <WriterFeedbackCard
+          readerFeedback={{
+            stoppedAt: null,
+            likedLines: [],
+            unneededLines: [],
+            takeaway: '架空の学び',
+            interestScore: 6,
+            learningScore: 7,
+          }}
+          revisionNumber={3}
+        />
+      </>,
+    );
+    expect(screen.getAllByText('版 3 を書いたときの記録')).toHaveLength(2);
   });
 });

@@ -138,3 +138,50 @@ describe('WriterReaderPanel style guide quote column', () => {
     expect(headers).toEqual(['項目', '方針', '本文の引用']);
   });
 });
+
+describe('WriterReaderPanel composition cards', () => {
+  const composition = {
+    subjectCandidates: [
+      { rank: 1, subject: '架空の件名', impression: '架空の印象' },
+    ],
+    selectedSubject: '架空の件名',
+    selectionReason: '7人の読者のうち6人が選び、合計21点',
+    readerFeedback: {
+      stoppedAt: null,
+      likedLines: [],
+      unneededLines: [],
+      takeaway: '架空の学び',
+      interestScore: 6,
+      learningScore: 7,
+    },
+  };
+  it('shows no subject or reader cards when no product revision has a record', () => {
+    render(
+      <WriterReaderPanel
+        tenantSlug="example-corp"
+        writer={writer}
+        styleGuide={null}
+        channels={[]}
+        composition={null}
+        compositionRevisionNumber={null}
+      />,
+    );
+    expect(screen.queryByText('件名の選び方')).toBeNull();
+    expect(screen.queryByText('読者役の感想')).toBeNull();
+  });
+
+  it('shows the record of the revision it was given with its number', () => {
+    render(
+      <WriterReaderPanel
+        tenantSlug="example-corp"
+        writer={writer}
+        styleGuide={null}
+        channels={[]}
+        composition={composition}
+        compositionRevisionNumber={1}
+      />,
+    );
+    expect(screen.getByText('件名の選び方')).toBeInTheDocument();
+    expect(screen.getAllByText('版 1 を書いたときの記録')).toHaveLength(2);
+  });
+});

@@ -63,6 +63,7 @@ const meta = {
     subjectCandidates: composition.subjectCandidates,
     selectedSubject: composition.selectedSubject,
     selectionReason: composition.selectionReason,
+    revisionNumber: 1,
   },
 } satisfies Meta<typeof WriterSubjectCard>;
 export default meta;
@@ -88,7 +89,10 @@ export const LongText: Story = {
 
 export const ReaderFeedback: StoryObj<typeof WriterFeedbackCard> = {
   render: () => (
-    <WriterFeedbackCard readerFeedback={composition.readerFeedback} />
+    <WriterFeedbackCard
+      readerFeedback={composition.readerFeedback}
+      revisionNumber={1}
+    />
   ),
 };
 
@@ -103,6 +107,7 @@ export const ReaderFeedbackLongText: StoryObj<typeof WriterFeedbackCard> = {
         interestScore: 10,
         learningScore: 1,
       }}
+      revisionNumber={1}
     />
   ),
 };

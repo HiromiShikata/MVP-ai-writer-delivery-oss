@@ -92,6 +92,15 @@ export default function ArticleDetail(): JSX.Element {
   const revision =
     detail?.revisions.find((item) => item.number === requestedRevisionNumber) ??
     detail?.revisions.at(-1);
+  // The reading and the subject choice come from the latest product-written revision
+  // up to the shown one; a human-edited revision has none of its own.
+  const compositionRevision = revision
+    ? detail?.revisions
+        .filter(
+          (item) => item.number <= revision.number && item.composition != null,
+        )
+        .at(-1)
+    : undefined;
   const savedSetting = revision
     ? detail?.revisionSettings?.find(
         (setting) => setting.revisionId === revision.id,
@@ -187,9 +196,19 @@ export default function ArticleDetail(): JSX.Element {
       {tab === 'revision' && (
         <Card>
           <CardHeader>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <h2>{revision.title}</h2>
-              <span className="badge">
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                gap: 16,
+              }}
+            >
+              <h2 style={{ minWidth: 0 }}>{revision.title}</h2>
+              <span
+                className="badge"
+                style={{ alignSelf: 'flex-start', flexShrink: 0 }}
+              >
                 {detail.deliveryChannels[0]?.name ?? '—'}
               </span>
             </div>
@@ -257,7 +276,8 @@ export default function ArticleDetail(): JSX.Element {
           }
           channels={savedSetting?.channels ?? detail.deliveryChannels}
           isCurrentSettings={!savedSetting}
-          composition={revision.composition ?? null}
+          composition={compositionRevision?.composition ?? null}
+          compositionRevisionNumber={compositionRevision?.number ?? null}
         />
       )}
       {tab === 'deliveries' && (

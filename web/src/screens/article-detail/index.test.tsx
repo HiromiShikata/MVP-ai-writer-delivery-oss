@@ -73,7 +73,10 @@ const articleDetail = {
   },
 };
 
-function installFetch(webOperationMenusEnabled: boolean) {
+function installFetch(
+  webOperationMenusEnabled: boolean,
+  detail: unknown = articleDetail,
+) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
@@ -84,7 +87,7 @@ function installFetch(webOperationMenusEnabled: boolean) {
           status: 200,
         });
       if (path === '/api/tenants/example-corp/articles/article-1')
-        return new Response(JSON.stringify(articleDetail), {
+        return new Response(JSON.stringify(detail), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         });
@@ -240,5 +243,91 @@ describe('article detail saved revision settings', () => {
     );
     expect(screen.getByText(/今の設定/)).toBeInTheDocument();
     expect(screen.getByText('架空の読者説明')).toBeInTheDocument();
+  });
+});
+
+const recordedComposition = {
+  subjectCandidates: [
+    { rank: 1, subject: '架空の件名', impression: '架空の印象' },
+  ],
+  selectedSubject: '架空の件名',
+  selectionReason: '7人の読者のうち6人が選び、合計21点',
+  readerFeedback: {
+    stoppedAt: null,
+    likedLines: [],
+    unneededLines: [],
+    takeaway: '架空の学び',
+    interestScore: 6,
+    learningScore: 7,
+  },
+};
+const humanEditedDetail = {
+  ...articleDetail,
+  revisions: [
+    { ...articleDetail.revisions[0], composition: recordedComposition },
+    {
+      ...articleDetail.revisions[0],
+      id: 'revision-2',
+      number: 2,
+      title: '人が直した題名',
+      body: '人が直した本文です。',
+      composition: null,
+    },
+  ],
+};
+
+describe('article detail composition record', () => {
+  it('shows the latest product-written record for a human-edited revision and names its revision', async () => {
+    installFetch(true, humanEditedDetail);
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/articles/article-1?tab=writer&revision=2',
+    );
+    render(<App />);
+    await waitRendered(() => screen.getByText('件名の選び方'));
+    expect(screen.getAllByText('版 1 を書いたときの記録')).toHaveLength(2);
+    expect(
+      screen.getByText('架空の件名', { exact: false }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows no record when no revision was written by the product', async () => {
+    installFetch(true, articleDetail);
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/articles/article-1?tab=writer&revision=1',
+    );
+    render(<App />);
+    await waitRendered(() => screen.getByText('ライタースタイルガイド'));
+    expect(screen.queryByText('件名の選び方')).toBeNull();
+    expect(screen.queryByText('読者役の感想')).toBeNull();
+  });
+});
+
+describe('article detail channel frame', () => {
+  it('keeps the delivery channel frame at its text height beside a title that wraps', async () => {
+    const longTitleDetail = {
+      ...articleDetail,
+      revisions: [
+        {
+          ...articleDetail.revisions[0],
+          title: '1通の書き直しを頼んだら、13通消えました。'.repeat(3),
+        },
+      ],
+    };
+    installFetch(true, longTitleDetail);
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/articles/article-1?tab=revision&revision=1',
+    );
+    render(<App />);
+    await waitRendered(() => screen.getByText('架空の配信先'));
+    expect(screen.getByText('架空の配信先')).toHaveStyle({
+      alignSelf: 'flex-start',
+      flexShrink: '0',
+    });
   });
 });

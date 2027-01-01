@@ -56,6 +56,7 @@ export const MultilinePersona: Story = {
 
 export const WithComposition: Story = {
   args: {
+    compositionRevisionNumber: 1,
     composition: {
       subjectCandidates: [
         {
