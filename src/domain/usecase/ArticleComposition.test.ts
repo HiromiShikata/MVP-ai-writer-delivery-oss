@@ -152,7 +152,7 @@ describe('compositionFromStages', () => {
           expect.objectContaining({ rank: 1, impression: 'first impression' }),
         ]),
         selectedSubject: expect.any(String),
-        selectionReason: expect.stringMatching(/^\d+人の読者が選び、合計\d+点。読者の一言: first impression$/),
+        selectionReason: expect.stringMatching(/^7人の読者のうち\d+人が選び、合計\d+点$/),
         readerFeedback: {
           stoppedAt: 'stop',
           likedLines: [],

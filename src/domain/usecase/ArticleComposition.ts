@@ -629,7 +629,7 @@ export const compositionFromStages = (
       impression: item.impression,
     })),
     selectedSubject: top.subject,
-    selectionReason: `${top.voters}人の読者が選び、合計${top.points}点。読者の一言: ${top.impression}`,
+    selectionReason: `7人の読者のうち${top.voters}人が選び、合計${top.points}点`,
     readerFeedback: {
       stoppedAt: best.stoppedAt,
       likedLines: best.likedLines,
