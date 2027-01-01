@@ -13,7 +13,7 @@ export function SignupVerificationView({
         {state.kind === 'completed' && (
           <>
             <h1>申込みが完了しました</h1>
-            <a className="auth-link" href={`/${state.tenantSlug}/articles`}>
+            <a className="auth-link auth-link-start" href={`/${state.tenantSlug}/articles`}>
               記事一覧へ
             </a>
           </>
@@ -42,7 +42,7 @@ export function SignupVerificationView({
             <p>
               利用規約などが更新されたため、この確認リンクは使えません。もう一度申し込んでください
             </p>
-            <a className="auth-link" href="/signup">
+            <a className="auth-link auth-link-start" href="/signup">
               申込み画面へ
             </a>
           </>
