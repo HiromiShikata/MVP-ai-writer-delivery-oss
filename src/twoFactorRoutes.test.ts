@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { describe, expect, it } from 'vitest';
 import { webCryptoHmacSha1 } from './adapter/crypto/webCryptoHmacSha1';
 import { createWebCryptoAes256GcmCipher } from './adapter/crypto/WebCryptoAes256GcmCipher';
+import { D1UserTotpCredentialRepository } from './adapter/repository/D1UserTotpCredentialRepository';
 import { hash } from './adapter/repository/D1InitialAccountBootstrap';
 import { totpCodeForStep, totpStepAt } from './domain/entity/TotpCode';
 import {
@@ -564,6 +565,98 @@ describe('two-factor administration and recovery', () => {
     const login = await passwordChallenge(context, ownerEmail, ownerPassword);
     expect(login.response.status).toBe(503);
     expect(login.response.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('refuses to require two-factor login while no key is set, and still accepts turning the requirement off', async () => {
+    const context = await createTestingApp({ totpEncryptionKey: null });
+    const { app, dependencies } = context;
+    const cookie = await signIn(app, ownerEmail, ownerPassword);
+    const tenantId = await tenantIdOf(dependencies.database);
+    const turnOn = await app.request(
+      `/api/tenants/${tenantSlug}/security`,
+      json('PUT', { requireTotp: true }, cookie),
+    );
+    expect(turnOn.status).toBe(503);
+    expect(await readJson(turnOn)).toMatchObject({
+      error: { code: 'two_factor_unavailable' },
+    });
+    const afterRefusal = await dependencies.database
+      .prepare('SELECT require_totp FROM tenants WHERE id=?')
+      .bind(tenantId)
+      .first<{ require_totp: number }>();
+    expect(afterRefusal?.require_totp).toBe(0);
+    const turnOff = await app.request(
+      `/api/tenants/${tenantSlug}/security`,
+      json('PUT', { requireTotp: false }, cookie),
+    );
+    expect(turnOff.status).toBe(200);
+  });
+
+  it('answers a wrong code during self-service enrolment with 401 and keeps the enrolment pending', async () => {
+    const context = await createTestingApp();
+    const { app, dependencies } = context;
+    const cookie = await signIn(app, ownerEmail, ownerPassword);
+    const start = await app.request(
+      '/api/me/totp/enrollment',
+      json('POST', { currentPassword: ownerPassword }, cookie),
+    );
+    expect(start.status).toBe(200);
+    const userId = await userIdOf(dependencies.database, ownerEmail);
+    const secret = await secretOf(dependencies.database, userId);
+    const correct = await codeAt(secret, context);
+    const wrong = correct === '000000' ? '111111' : '000000';
+    const confirm = await app.request(
+      '/api/me/totp/enrollment/confirm',
+      json('POST', { code: wrong }, cookie),
+    );
+    expect(confirm.status).toBe(401);
+    expect(await readJson(confirm)).toMatchObject({
+      error: { code: 'invalidCredentials' },
+    });
+    const row = await dependencies.database
+      .prepare('SELECT status FROM user_totp_credentials WHERE user_id=?')
+      .bind(userId)
+      .first<{ status: string }>();
+    expect(row?.status).toBe('pending');
+  });
+
+  it('activates the factor and writes its recovery codes in one write, so a failed code write leaves the enrolment pending', async () => {
+    const context = await createTestingApp();
+    const { dependencies } = context;
+    const userId = await userIdOf(dependencies.database, ownerEmail);
+    const repository = new D1UserTotpCredentialRepository(
+      dependencies.database,
+    );
+    const createdAt = context.clock.now().toISOString();
+    await repository.savePending({
+      userId,
+      encryptedSecret: 'encrypted',
+      nonce: 'nonce',
+      status: 'pending',
+      lastAcceptedStep: null,
+      createdAt,
+      activatedAt: null,
+    });
+    const failingCode = {
+      id: 'recovery-invalid',
+      userId,
+      codeHash: null as unknown as string,
+      createdAt,
+      usedAt: null,
+    };
+    await expect(
+      repository.activate({
+        userId,
+        activatedAt: createdAt,
+        lastAcceptedStep: 1,
+        recoveryCodes: [failingCode],
+      }),
+    ).rejects.toThrow();
+    const row = await dependencies.database
+      .prepare('SELECT status FROM user_totp_credentials WHERE user_id=?')
+      .bind(userId)
+      .first<{ status: string }>();
+    expect(row?.status).toBe('pending');
   });
 
   it('enforces foreign keys for two-factor tables in the local D1', async () => {
