@@ -235,7 +235,7 @@ describe('two-factor login and enrollment', () => {
     expect(response.headers.get('set-cookie')).toBeNull();
   });
 
-  it('rejects a malformed enrollment code with a valid required-tenant challenge while the flag is off', async () => {
+  it('returns not found for a malformed enrollment code with a valid required-tenant challenge while the flag is off', async () => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
       selfSignupEnabled: false,
@@ -261,7 +261,7 @@ describe('two-factor login and enrollment', () => {
         code: 'abc',
       }),
     );
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(404);
   });
 
   it('hides account and tenant TOTP APIs while self-signup is disabled', async () => {
