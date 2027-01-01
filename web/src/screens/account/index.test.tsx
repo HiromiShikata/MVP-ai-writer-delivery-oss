@@ -32,6 +32,7 @@ describe('AccountScreen security links', () => {
           },
         },
       }),
+      'GET /api/public-settings': () => ({ body: { selfSignupEnabled: true } }),
     });
     render(
       <MemoryRouter initialEntries={['/account?tenant=acme']}>
@@ -49,5 +50,37 @@ describe('AccountScreen security links', () => {
     const row = personal.closest('.account-security-links');
     expect(row).not.toBeNull();
     expect(row?.contains(tenant)).toBe(true);
+  });
+
+  it('does not render security links while self-signup is disabled', async () => {
+    installFetchRoutes({
+      'GET /api/session': () => ({
+        body: {
+          user: {
+            name: '試験 太郎',
+            email: 'taro@example.test',
+            tenants: [{ slug: 'acme', roleNames: ['Owner'], isOwner: true }],
+          },
+        },
+      }),
+      'GET /api/public-settings': () => ({
+        body: { selfSignupEnabled: false },
+      }),
+    });
+    render(
+      <MemoryRouter initialEntries={['/account?tenant=acme']}>
+        <SessionProvider>
+          <AccountScreen />
+        </SessionProvider>
+      </MemoryRouter>,
+    );
+    await waitRendered(() =>
+      screen.getByRole('heading', { name: 'プロフィール' }),
+    );
+    expect(screen.queryByRole('heading', { name: 'セキュリティ' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '二要素認証' })).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: 'テナントのセキュリティ設定' }),
+    ).toBeNull();
   });
 });

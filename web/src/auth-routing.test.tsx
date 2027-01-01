@@ -50,6 +50,39 @@ afterEach(() => {
 });
 
 describe('authentication routing', () => {
+  it.each(['/account/security', '/example-corp/settings/security'])(
+    'redirects protected security route %s when self-signup is disabled',
+    async (path) => {
+      window.history.pushState({}, '', path);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const requestPath = new URL(
+            String(input),
+            'https://writer.example.test',
+          ).pathname;
+          return new Response(
+            JSON.stringify(
+              requestPath === '/api/session'
+                ? { user: { ...baseUser, tenants: [{ slug: 'example-corp' }] } }
+                : requestPath === '/api/me/totp'
+                  ? {
+                      enrolled: false,
+                      recoveryCodeCount: 0,
+                      requiredByTenantSlugs: [],
+                    }
+                  : requestPath === '/api/tenants/example-corp/security'
+                    ? { requireTotp: false, notEnrolledCount: 0, members: [] }
+                    : { selfSignupEnabled: false },
+            ),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }),
+      );
+      render(<App />);
+      await waitRendered(() => expect(window.location.pathname).toBe('/login'));
+    },
+  );
   it.each([
     [false, '/account'],
     [true, '/admin/tenants'],

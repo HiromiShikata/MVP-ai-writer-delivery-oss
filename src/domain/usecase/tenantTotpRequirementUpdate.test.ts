@@ -43,7 +43,7 @@ const setup = async () => {
 };
 
 describe('tenantTotpRequirementUpdate', () => {
-  it('on enable, revokes sessions of unenrolled members only and keeps enrolled sessions', async () => {
+  it('on enable, keeps sessions of unenrolled members and enrolled members', async () => {
     const { store, deps } = await setup();
     const result = await tenantTotpRequirementUpdate(deps, {
       tenantId,
@@ -55,6 +55,7 @@ describe('tenantTotpRequirementUpdate', () => {
     expect(store.sessions.map((s) => s.userId).sort()).toEqual([
       'enrolled',
       'outsider',
+      'unenrolled',
     ]);
     expect(store.credentials.has('enrolled')).toBe(true);
     expect(store.auditLogs.map((log) => log.action)).toEqual([
