@@ -538,6 +538,64 @@ describe('REST contract on a real D1 application', () => {
     expect(legacyJob?.status).toBe('failed');
   });
 
+  it('fails the draft jobs when a vote picked no learning', async () => {
+    const context = await scratchArticle(compositionPreparation, {
+      articleCompositionEnabled: true,
+    });
+    const database = context.dependencies.database;
+    await database
+      .prepare(
+        'DELETE FROM reviews WHERE revision_id IN (SELECT id FROM revisions WHERE article_id=?)',
+      )
+      .bind(context.articleId)
+      .run();
+    await database
+      .prepare(
+        'DELETE FROM revision_settings WHERE revision_id IN (SELECT id FROM revisions WHERE article_id=?)',
+      )
+      .bind(context.articleId)
+      .run();
+    await database
+      .prepare('DELETE FROM revisions WHERE article_id=?')
+      .bind(context.articleId)
+      .run();
+    await database
+      .prepare('DELETE FROM composition_stages WHERE article_id=?')
+      .bind(context.articleId)
+      .run();
+    await database
+      .prepare('DELETE FROM llm_jobs WHERE job_key LIKE ? OR job_key LIKE ?')
+      .bind(`composition:${context.articleId}:%`, `reviews:%`)
+      .run();
+    const now = context.dependencies.clock.now().toISOString();
+    const plan = {
+      subjectIdeas: ['subject one', 'subject two', 'subject three'],
+      learnings: ['learning one', 'learning two'],
+      readers: Array.from({ length: 7 }, (_, index) => `reader ${index + 1}`),
+      top: [],
+    };
+    const insertStage = (stage: string, output: unknown) =>
+      database
+        .prepare('INSERT INTO composition_stages VALUES (?,?,?,?,?)')
+        .bind(context.articleId, 1, stage, JSON.stringify(output), now)
+        .run();
+    await insertStage('plan', plan);
+    for (let index = 1; index <= 7; index += 1)
+      await insertStage(`vote${index}`, {
+        subjects: [{ number: 1, impression: 'impression' }],
+        learnings: [],
+      });
+    await runScheduledTasks(context.dependencies);
+    for (const stage of ['draft1', 'draft2', 'draft3']) {
+      const job = await database
+        .prepare('SELECT status,error FROM llm_jobs WHERE job_key=?')
+        .bind(`composition:${context.articleId}:1:${stage}`)
+        .first<{ status: string; error: string }>();
+      expect(job?.status).toBe('failed');
+      expect(job?.error).toBe('the votes chose no subject or no learning');
+    }
+  });
+
   it('asks the writer to follow source, reader, or style-guide body length', async () => {
     const context = await scratchArticle(readerPreparation);
 
