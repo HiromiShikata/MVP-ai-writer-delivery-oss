@@ -9,6 +9,7 @@ import {
   compositionUserPrompts,
   draftVariations,
   draftStageOf,
+  draftWithInputSubject,
   draftStages,
   nextCompositionStages,
   rankLearnings,
@@ -679,7 +680,11 @@ async function processFirstRevisionStage(
               article.id,
               1,
               stage,
-              JSON.stringify(response.output),
+              JSON.stringify(
+                stage.startsWith('draft')
+                  ? draftWithInputSubject(response.output, outputs)
+                  : response.output,
+              ),
               dependencies.clock.now().toISOString(),
             )
             .run();

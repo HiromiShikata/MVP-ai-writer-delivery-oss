@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   compositionFromStages,
+  compositionSchemas,
+  draftWithInputSubject,
   draftStageOf,
   requireStageOutput,
   compositionStageGroups,
@@ -413,6 +415,57 @@ describe('vote and stage guards', () => {
   ])('rejects $name', ({ vote, rank }) => {
     const rankFn = rank === 'subjects' ? rankSubjects : rankLearnings;
     expect(() => rankFn(plan, [vote])).toThrow();
+  });
+
+  it('saves the draft under the subject the code chose, whatever the model wrote', () => {
+    const voteRecords: VoteRecord[] = [1, 2, 3, 4, 5, 6, 7].map(
+      (number, readerIndex) => ({
+        readerIndex,
+        output: {
+          subjects: [{ number: (number % 3) + 1, impression: 'i' }],
+          learnings: [{ number: 1 }],
+        },
+      }),
+    );
+    const outputs = {
+      plan,
+      ...Object.fromEntries(
+        voteRecords.map((record) => [
+          `vote${record.readerIndex + 1}`,
+          record.output,
+        ]),
+      ),
+    };
+    const expected = rankSubjects(plan, voteRecords)[0]?.subject;
+    expect(expected).toBeTruthy();
+    expect(
+      draftWithInputSubject(
+        { subject: 'model wrote something else', body: 'b' },
+        outputs,
+      ),
+    ).toEqual({ subject: expected, body: 'b' });
+  });
+
+  it('ranks no learning when the vote picks none, so finishing can refuse it', () => {
+    expect(
+      rankLearnings(plan, [
+        {
+          readerIndex: 0,
+          output: { subjects: [{ number: 1, impression: 'i' }], learnings: [] },
+        },
+      ])[0],
+    ).toBeUndefined();
+  });
+
+  it('requires at least one learning and one subject in the vote schema', () => {
+    const schema = compositionSchemas.vote1.jsonSchema as {
+      properties: {
+        subjects: { minItems: number };
+        learnings: { minItems: number };
+      };
+    };
+    expect(schema.properties.learnings.minItems).toBe(1);
+    expect(schema.properties.subjects.minItems).toBe(1);
   });
 
   it.each([

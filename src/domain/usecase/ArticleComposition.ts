@@ -582,6 +582,7 @@ function voteSchema(): {
       properties: {
         subjects: {
           type: 'array',
+          minItems: 1,
           maxItems: subjectPoints.length,
           items: {
             type: 'object',
@@ -595,6 +596,7 @@ function voteSchema(): {
         },
         learnings: {
           type: 'array',
+          minItems: 1,
           maxItems: learningPoints.length,
           items: {
             type: 'object',
@@ -695,4 +697,17 @@ export const compositionFromStages = (
       learningScore: best.learningScore,
     },
   };
+};
+
+export const draftWithInputSubject = (
+  output: unknown,
+  outputs: Partial<Record<CompositionStage, unknown>>,
+): DraftOutput => {
+  const plan = requireStageOutput(outputs, 'plan') as PlanOutput;
+  const votes: VoteRecord[] = voteStages.map((stage, readerIndex) => ({
+    readerIndex,
+    output: requireStageOutput(outputs, stage) as VoteOutput,
+  }));
+  const subject = rankSubjects(plan, votes)[0]?.subject ?? '';
+  return { ...(output as DraftOutput), subject };
 };
