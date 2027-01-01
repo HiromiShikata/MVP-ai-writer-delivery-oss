@@ -77,20 +77,34 @@ export class D1UserTotpCredentialRepository implements UserTotpCredentialReposit
     lastAcceptedStep: number;
     recoveryCodes: UserRecoveryCode[];
   }): Promise<boolean> {
-    const updated = await this.database
-      .prepare(
-        "UPDATE user_totp_credentials SET status='active', activated_at=?, last_accepted_step=? WHERE user_id=? AND status='pending'",
-      )
-      .bind(input.activatedAt, input.lastAcceptedStep, input.userId)
-      .run();
-    if (updated.meta.changes !== 1) return false;
-    await this.database.batch([
+    const [activation] = await this.database.batch([
       this.database
-        .prepare('DELETE FROM user_recovery_codes WHERE user_id=?')
-        .bind(input.userId),
-      ...input.recoveryCodes.map((code) => this.insertRecoveryCode(code)),
+        .prepare(
+          "UPDATE user_totp_credentials SET status='active', activated_at=?, last_accepted_step=? WHERE user_id=? AND status='pending'",
+        )
+        .bind(input.activatedAt, input.lastAcceptedStep, input.userId),
+      this.database
+        .prepare(
+          "DELETE FROM user_recovery_codes WHERE user_id=? AND EXISTS (SELECT 1 FROM user_totp_credentials WHERE user_id=? AND status='active' AND activated_at=?)",
+        )
+        .bind(input.userId, input.userId, input.activatedAt),
+      ...input.recoveryCodes.map((code) =>
+        this.database
+          .prepare(
+            "INSERT INTO user_recovery_codes (id,user_id,code_hash,created_at,used_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM user_totp_credentials WHERE user_id=? AND status='active' AND activated_at=?)",
+          )
+          .bind(
+            code.id,
+            code.userId,
+            code.codeHash,
+            code.createdAt,
+            code.usedAt,
+            input.userId,
+            input.activatedAt,
+          ),
+      ),
     ]);
-    return true;
+    return activation.meta.changes === 1;
   }
 
   public async recordAcceptedStep(

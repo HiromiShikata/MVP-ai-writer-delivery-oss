@@ -940,6 +940,8 @@ export function registerRestRoutes(
       return json({ enrolled: true, recoveryCodes: result.recoveryCodes });
     if (result.kind === 'locked')
       return error('mfa_attempts_exceeded', '試行回数が上限を超えました', 429);
+    if (result.kind === 'invalid_code')
+      return error('invalidCredentials', '認証コードが違います', 401);
     return error(
       'invalid_or_expired_enrollment',
       '登録の有効期限が切れています',
@@ -1025,6 +1027,8 @@ export function registerRestRoutes(
     const body = await parseBody(context.req.raw);
     if (typeof body.requireTotp !== 'boolean')
       return error('invalid_request', '入力内容を確認してください', 400);
+    if (body.requireTotp && !dependencies.totpEncryptionKey)
+      return totpUnavailable();
     return json(
       await tenantTotpRequirementUpdate(
         {
