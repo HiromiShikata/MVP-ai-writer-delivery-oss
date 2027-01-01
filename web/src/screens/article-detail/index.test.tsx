@@ -331,3 +331,64 @@ describe('article detail channel frame', () => {
     });
   });
 });
+
+const bodyWithBlankLine = {
+  ...articleDetail,
+  revisions: [
+    {
+      ...articleDetail.revisions[0],
+      body: '一行目\n\n二行目',
+      lineEvidences: [
+        {
+          lineNumber: 1,
+          sourceType: 'sourceMaterial',
+          sourceId: 'm-1',
+          quote: '一',
+        },
+        {
+          lineNumber: 3,
+          sourceType: 'sourceMaterial',
+          sourceId: 'm-1',
+          quote: '二',
+        },
+      ],
+    },
+  ],
+};
+
+describe('article detail body lines', () => {
+  it('numbers only text lines and keeps each evidence on its own body line', async () => {
+    installFetch(true, bodyWithBlankLine);
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/articles/article-1?tab=revision&revision=1',
+    );
+    const { container } = render(<App />);
+    await waitRendered(() => screen.getByText('二行目'));
+    const rows = Array.from(
+      container.querySelectorAll('.article-revision-line'),
+    ).map((row) => row.textContent);
+    expect(rows).toEqual(['1一行目一', '2二行目二']);
+    expect(screen.queryByText('なし（語り）')).toBeNull();
+  });
+
+  it('shows only the body when no line has an evidence quote', async () => {
+    installFetch(true, {
+      ...bodyWithBlankLine,
+      revisions: [{ ...bodyWithBlankLine.revisions[0], lineEvidences: [] }],
+    });
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/articles/article-1?tab=revision&revision=1',
+    );
+    const { container } = render(<App />);
+    await waitRendered(() => screen.getByText('二行目'));
+    expect(container.querySelectorAll('.article-revision-line')).toHaveLength(
+      0,
+    );
+    expect(screen.getByText('一行目')).toBeInTheDocument();
+    expect(screen.queryByText('なし（語り）')).toBeNull();
+  });
+});

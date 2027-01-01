@@ -233,28 +233,10 @@ export default function ArticleDetail(): JSX.Element {
                 </Button>
               </div>
             ) : (
-              <div>
-                {revision.body.split('\n').map((line, index) => (
-                  <div
-                    key={`${index}-${line}`}
-                    className="article-revision-line"
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '38px 1fr 240px',
-                      gap: 14,
-                      padding: '7px 0',
-                    }}
-                  >
-                    <span>{index + 1}</span>
-                    <span>{line}</span>
-                    <span>
-                      {revision.lineEvidences.find(
-                        (evidence) => evidence.lineNumber === index + 1,
-                      )?.quote ?? 'なし（語り）'}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <RevisionBody
+                body={revision.body}
+                lineEvidences={revision.lineEvidences}
+              />
             )}
           </CardContent>
         </Card>
@@ -289,6 +271,64 @@ export default function ArticleDetail(): JSX.Element {
         />
       )}
     </>
+  );
+}
+// Blank lines are spacing only. Text lines are numbered in order, but an evidence
+// quote is matched by the body line's own position, so the two never drift apart.
+function RevisionBody({
+  body,
+  lineEvidences,
+}: {
+  body: string;
+  lineEvidences: { lineNumber: number; sourceType: string; quote: string }[];
+}): JSX.Element {
+  const lines = body.split('\n');
+  const hasEvidence = lineEvidences.some(
+    (evidence) =>
+      evidence.sourceType !== 'none' && evidence.quote.trim() !== '',
+  );
+  if (!hasEvidence)
+    return (
+      <div>
+        {lines.map((line, index) =>
+          line.trim() === '' ? (
+            <div key={`${index}-blank`} style={{ height: 16 }} />
+          ) : (
+            <p key={`${index}-${line}`} style={{ margin: 0, padding: '7px 0' }}>
+              {line}
+            </p>
+          ),
+        )}
+      </div>
+    );
+  let textLineNumber = 0;
+  return (
+    <div>
+      {lines.map((line, index) => {
+        if (line.trim() === '')
+          return <div key={`${index}-blank`} style={{ height: 16 }} />;
+        textLineNumber += 1;
+        const evidence = lineEvidences.find(
+          (item) => item.lineNumber === index + 1,
+        );
+        return (
+          <div
+            key={`${index}-${line}`}
+            className="article-revision-line"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '38px 1fr 240px',
+              gap: 14,
+              padding: '7px 0',
+            }}
+          >
+            <span>{textLineNumber}</span>
+            <span>{line}</span>
+            <span>{evidence?.quote || 'なし（語り）'}</span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 function ReviewPanel({
