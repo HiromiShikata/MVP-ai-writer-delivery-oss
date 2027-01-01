@@ -99,7 +99,11 @@ export function SignupRequestForm({
             </span>
           </label>
           {errorMessage && <p className="field-error">{errorMessage}</p>}
-          <Button variant="primary" type="submit" disabled={loading || submitting}>
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={loading || submitting}
+          >
             確認メールを送る
           </Button>
         </form>

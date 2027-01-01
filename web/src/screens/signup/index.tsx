@@ -7,7 +7,8 @@ import { validateSignupRequestForm } from './domain/signupRequestForm';
 export default function SignupScreen(): JSX.Element {
   const [validationMessage, setValidationMessage] = useState('');
   const { state, submit } = useSignupRequestSubmission();
-  if (state.kind === 'sent') return <SignupRequestSentView email={state.email} />;
+  if (state.kind === 'sent')
+    return <SignupRequestSentView email={state.email} />;
   return (
     <SignupRequestForm
       errorMessage={

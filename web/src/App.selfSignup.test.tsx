@@ -105,7 +105,9 @@ const signupPassword = 'FixtureApplicantPassword2026';
 
 const fillSignupForm = async () => {
   await waitFor(() =>
-    expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeEnabled(),
+    expect(
+      screen.getByRole('button', { name: '確認メールを送る' }),
+    ).toBeEnabled(),
   );
   await userEvent.type(await screen.findByLabelText('お名前'), '試験 申込者');
   await userEvent.type(
@@ -125,14 +127,16 @@ const renderSignupScreen = async (routes: Record<string, MockRoute>) => {
   render(<App />);
   await screen.findByLabelText('組織名');
   await waitFor(() => {
+    expect(requestPaths(fetchMock)).toEqual(
+      expect.arrayContaining([
+        '/api/legal-documents/terms_of_service',
+        '/api/legal-documents/privacy_policy',
+        '/api/legal-documents/specified_commercial_transactions',
+      ]),
+    );
     expect(
-      requestPaths(fetchMock),
-    ).toEqual(expect.arrayContaining([
-      '/api/legal-documents/terms_of_service',
-      '/api/legal-documents/privacy_policy',
-      '/api/legal-documents/specified_commercial_transactions',
-    ]));
-    expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeEnabled();
+      screen.getByRole('button', { name: '確認メールを送る' }),
+    ).toBeEnabled();
   });
 };
 
@@ -191,29 +195,32 @@ describe('login screen sign-up link', () => {
 });
 
 describe('sign-up screen', () => {
-  it.each([
-    'メールアドレス',
-    'お名前',
-    '組織名',
-    'パスワード',
-  ])('shows a field labelled %s', async (label) => {
-    await renderSignupScreen(legalDocumentRoutes);
+  it.each(['メールアドレス', 'お名前', '組織名', 'パスワード'])(
+    'shows a field labelled %s',
+    async (label) => {
+      await renderSignupScreen(legalDocumentRoutes);
 
-    expect(screen.getByLabelText(label)).toBeInTheDocument();
-  });
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+    },
+  );
 
   it('shows three consent checkboxes and links to each public legal page', async () => {
     await renderSignupScreen(legalDocumentRoutes);
 
     expect(screen.getAllByRole('checkbox')).toHaveLength(3);
-    expect(screen.getByRole('heading', { name: '新規申込み' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '新規申込み' }),
+    ).toBeInTheDocument();
     expect(screen.queryByText('記事配信')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'ログイン画面へ' })).toHaveAttribute(
-      'href',
-      '/login',
-    );
-    expect(screen.queryByLabelText('パスワード（確認）')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '確認メールを送る' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'ログイン画面へ' }),
+    ).toHaveAttribute('href', '/login');
+    expect(
+      screen.queryByLabelText('パスワード（確認）'),
+    ).not.toBeInTheDocument();
     const hrefs = (await screen.findAllByRole('link')).map((link) =>
       link.getAttribute('href'),
     );
@@ -278,7 +285,9 @@ describe('sign-up submission', () => {
       ),
     );
 
-    expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: '確認メールを送る' }),
+    ).toBeDisabled();
     submitSignupForm();
     expect(postCallsTo(fetchMock, '/api/signup-requests')).toHaveLength(0);
     expect(
@@ -287,11 +296,16 @@ describe('sign-up submission', () => {
 
     await act(async () => {
       releaseTerms(
-        jsonResponse(200, legalDocumentRoutes['GET /api/legal-documents/terms_of_service'].body),
+        jsonResponse(
+          200,
+          legalDocumentRoutes['GET /api/legal-documents/terms_of_service'].body,
+        ),
       );
     });
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeEnabled(),
+      expect(
+        screen.getByRole('button', { name: '確認メールを送る' }),
+      ).toBeEnabled(),
     );
   });
 
@@ -314,13 +328,14 @@ describe('sign-up submission', () => {
       await screen.findByText('確認メールを送りました'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('applicant@example.test に届いたリンクを開くと申込みが完了します。'),
+      screen.getByText(
+        'applicant@example.test に届いたリンクを開くと申込みが完了します。',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText('リンクの有効期限：24時間')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'ログイン画面へ' })).toHaveAttribute(
-      'href',
-      '/login',
-    );
+    expect(
+      screen.getByRole('link', { name: 'ログイン画面へ' }),
+    ).toHaveAttribute('href', '/login');
     const [postCall] = postCallsTo(fetchMock, '/api/signup-requests');
     expect(postCall).toBeDefined();
     expect(JSON.parse(String(postCall?.[1]?.body))).toEqual(
@@ -340,7 +355,9 @@ describe('sign-up submission', () => {
     await waitFor(() =>
       expect(document.body.textContent).toContain('利用規約に同意する'),
     );
-    expect(document.body.textContent).toContain('プライバシーポリシーに同意する');
+    expect(document.body.textContent).toContain(
+      'プライバシーポリシーに同意する',
+    );
     expect(document.body.textContent).toContain(
       '特定商取引法に基づく表記に同意する',
     );
@@ -396,7 +413,9 @@ describe('sign-up submission', () => {
           '/api/legal-documents/specified_commercial_transactions',
         ]),
       );
-      expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeEnabled();
+      expect(
+        screen.getByRole('button', { name: '確認メールを送る' }),
+      ).toBeEnabled();
     });
     routes['GET /api/legal-documents/terms_of_service'] = {
       status: 200,
@@ -441,7 +460,9 @@ describe('sign-up submission', () => {
 
     submitSignupForm();
 
-    expect(await screen.findByText('確認メールを送りました')).toBeInTheDocument();
+    expect(
+      await screen.findByText('確認メールを送りました'),
+    ).toBeInTheDocument();
     expect(postCallsTo(fetchMock, '/api/signup-requests')).toHaveLength(1);
   });
 });
@@ -575,7 +596,9 @@ describe('sign-up verification screen', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(
-      screen.queryByText('この確認リンクは無効、使用済み、または期限切れです。'),
+      screen.queryByText(
+        'この確認リンクは無効、使用済み、または期限切れです。',
+      ),
     ).not.toBeInTheDocument();
     expect(postCallsTo(fetchMock, '/api/signup-verifications')).toHaveLength(1);
   });

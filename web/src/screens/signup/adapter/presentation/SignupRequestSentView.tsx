@@ -1,4 +1,8 @@
-export function SignupRequestSentView({ email }: { email: string }): JSX.Element {
+export function SignupRequestSentView({
+  email,
+}: {
+  email: string;
+}): JSX.Element {
   return (
     <div className="auth-page signup-auth-page">
       <section className="auth-card signup-auth-card">
