@@ -69,6 +69,36 @@ const codeAt = (secret: Uint8Array, context: Context) =>
     webCryptoHmacSha1,
   );
 
+const seedTotpCredential = async (
+  context: Context,
+  status: 'pending' | 'active',
+) => {
+  const userId = await userIdOf(context.dependencies.database, ownerEmail);
+  const cipher = await createWebCryptoAes256GcmCipher(testTotpEncryptionKey);
+  const encrypted = await cipher.encrypt(new Uint8Array(20).fill(5));
+  const timestamp = context.clock.now().toISOString();
+  await context.dependencies.database
+    .prepare(
+      'INSERT INTO user_totp_credentials (user_id,encrypted_secret,nonce,status,last_accepted_step,created_at,activated_at) VALUES (?,?,?, ?,NULL,?,?)',
+    )
+    .bind(
+      userId,
+      encrypted.ciphertext,
+      encrypted.nonce,
+      status,
+      timestamp,
+      status === 'active' ? timestamp : null,
+    )
+    .run();
+};
+
+const totpLoginChallengeCount = async (context: Context) => {
+  const row = await context.dependencies.database
+    .prepare('SELECT COUNT(*) AS count FROM totp_login_challenges')
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+};
+
 const enrollOwner = async (context: Context) => {
   const { app, dependencies } = context;
   const cookie = await signIn(app, ownerEmail, ownerPassword);
@@ -104,6 +134,107 @@ const passwordChallenge = async (
 };
 
 describe('two-factor login and enrollment', () => {
+  it('returns not found for malformed enrollment confirmation while self-signup is disabled', async () => {
+    const context = await createTestingApp({
+      articleDeliveryEnabled: true,
+      selfSignupEnabled: false,
+    });
+    const cases = [{ challengeToken: 'missing', code: 'abc' }, { challengeToken: 'missing' }];
+    for (const body of cases) {
+      const response = await context.app.request(
+        '/api/session/totp/enrollment/confirm',
+        json('POST', body),
+      );
+      expect(response.status).toBe(404);
+    }
+  });
+
+  it('returns bad request for malformed enrollment confirmation while self-signup is enabled', async () => {
+    const context = await createTestingApp({ selfSignupEnabled: true });
+    const cases = [{ challengeToken: 'missing', code: 'abc' }, { challengeToken: 'missing' }];
+    for (const body of cases) {
+      const response = await context.app.request(
+        '/api/session/totp/enrollment/confirm',
+        json('POST', body),
+      );
+      expect(response.status).toBe(400);
+    }
+  });
+
+  it('keeps password-only login unchanged while self-signup is disabled for an unenrolled user', async () => {
+    const context = await createTestingApp({
+      articleDeliveryEnabled: true,
+      selfSignupEnabled: false,
+    });
+    const { response, body } = await passwordChallenge(
+      context,
+      ownerEmail,
+      ownerPassword,
+    );
+    expect(response.status).toBe(200);
+    expect(Object.keys(body)).toEqual(['user']);
+    expect(response.headers.get('set-cookie')).toContain('session=');
+    expect(await totpLoginChallengeCount(context)).toBe(0);
+  });
+
+  it('keeps password-only login unchanged while self-signup is disabled for a pending enrollment', async () => {
+    const context = await createTestingApp({
+      articleDeliveryEnabled: true,
+      selfSignupEnabled: false,
+    });
+    await seedTotpCredential(context, 'pending');
+    const { response, body } = await passwordChallenge(
+      context,
+      ownerEmail,
+      ownerPassword,
+    );
+    expect(response.status).toBe(200);
+    expect(Object.keys(body)).toEqual(['user']);
+    expect(response.headers.get('set-cookie')).toContain('session=');
+    expect(await totpLoginChallengeCount(context)).toBe(0);
+  });
+
+  it('requires an authenticator code while self-signup is disabled for an enrolled user', async () => {
+    const context = await createTestingApp({
+      articleDeliveryEnabled: true,
+      selfSignupEnabled: false,
+    });
+    await seedTotpCredential(context, 'active');
+    const { response, body } = await passwordChallenge(
+      context,
+      ownerEmail,
+      ownerPassword,
+    );
+    expect(response.status).toBe(200);
+    expect(body).toEqual({
+      mfaRequired: true,
+      challengeToken: expect.any(String),
+    });
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('requires enrollment while self-signup is disabled for a tenant that requires two-factor login', async () => {
+    const context = await createTestingApp({
+      articleDeliveryEnabled: true,
+      selfSignupEnabled: false,
+    });
+    await context.dependencies.database
+      .prepare('UPDATE tenants SET require_totp=1 WHERE slug=?')
+      .bind(tenantSlug)
+      .run();
+    const { response, body } = await passwordChallenge(
+      context,
+      ownerEmail,
+      ownerPassword,
+    );
+    expect(response.status).toBe(200);
+    expect(body).toEqual({
+      enrollmentRequired: true,
+      challengeToken: expect.any(String),
+    });
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
+
   it('hides account and tenant TOTP APIs while self-signup is disabled', async () => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
