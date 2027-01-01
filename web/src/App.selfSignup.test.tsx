@@ -104,6 +104,9 @@ const legalDocumentRoutes: Record<string, MockRoute> = {
 const signupPassword = 'FixtureApplicantPassword2026';
 
 const fillSignupForm = async () => {
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeEnabled(),
+  );
   await userEvent.type(await screen.findByLabelText('お名前'), '試験 申込者');
   await userEvent.type(
     screen.getByLabelText('メールアドレス'),
@@ -117,10 +120,20 @@ const fillSignupForm = async () => {
 };
 
 const renderSignupScreen = async (routes: Record<string, MockRoute>) => {
-  installFetch({ ...unauthenticatedRoutes, ...routes });
+  const fetchMock = installFetch({ ...unauthenticatedRoutes, ...routes });
   window.history.pushState({}, '', '/signup');
   render(<App />);
   await screen.findByLabelText('組織名');
+  await waitFor(() => {
+    expect(
+      requestPaths(fetchMock),
+    ).toEqual(expect.arrayContaining([
+      '/api/legal-documents/terms_of_service',
+      '/api/legal-documents/privacy_policy',
+      '/api/legal-documents/specified_commercial_transactions',
+    ]));
+    expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeEnabled();
+  });
 };
 
 const submitSignupForm = () => {
@@ -222,6 +235,66 @@ describe('sign-up screen', () => {
 });
 
 describe('sign-up submission', () => {
+  it('keeps submission disabled until all legal documents load', async () => {
+    let releaseTerms: (response: Response) => void = () => undefined;
+    const termsResponse = new Promise<Response>((resolve) => {
+      releaseTerms = resolve;
+    });
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(input), origin).pathname;
+        const method = init?.method ?? 'GET';
+        if (
+          method === 'GET' &&
+          path === '/api/legal-documents/terms_of_service'
+        ) {
+          return termsResponse;
+        }
+        const route = {
+          ...unauthenticatedRoutes,
+          ...legalDocumentRoutes,
+          'POST /api/signup-requests': {
+            status: 202,
+            body: { accepted: true },
+          },
+        }[`${method} ${path}`] ?? {
+          status: 404,
+          body: { error: { code: 'not_found', message: 'not found' } },
+        };
+        return jsonResponse(route.status, route.body);
+      },
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    window.history.pushState({}, '', '/signup');
+    render(<App />);
+    await screen.findByLabelText('組織名');
+    await waitFor(() =>
+      expect(requestPaths(fetchMock)).toEqual(
+        expect.arrayContaining([
+          '/api/legal-documents/terms_of_service',
+          '/api/legal-documents/privacy_policy',
+          '/api/legal-documents/specified_commercial_transactions',
+        ]),
+      ),
+    );
+
+    expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeDisabled();
+    submitSignupForm();
+    expect(postCallsTo(fetchMock, '/api/signup-requests')).toHaveLength(0);
+    expect(
+      screen.queryByText('利用規約などが未公開のため申込みできません'),
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      releaseTerms(
+        jsonResponse(200, legalDocumentRoutes['GET /api/legal-documents/terms_of_service'].body),
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeEnabled(),
+    );
+  });
+
   it('posts the consent versions from the legal document responses and shows the sent message on 202', async () => {
     const fetchMock = installFetch({
       ...unauthenticatedRoutes,
@@ -315,6 +388,16 @@ describe('sign-up submission', () => {
     window.history.pushState({}, '', '/signup');
     render(<App />);
     await screen.findByLabelText('組織名');
+    await waitFor(() => {
+      expect(requestPaths(fetchMock)).toEqual(
+        expect.arrayContaining([
+          '/api/legal-documents/terms_of_service',
+          '/api/legal-documents/privacy_policy',
+          '/api/legal-documents/specified_commercial_transactions',
+        ]),
+      );
+      expect(screen.getByRole('button', { name: '確認メールを送る' })).toBeEnabled();
+    });
     routes['GET /api/legal-documents/terms_of_service'] = {
       status: 200,
       body: {

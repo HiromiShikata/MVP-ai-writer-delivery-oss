@@ -15,13 +15,17 @@ type Observation =
   | { name: string; rejected: false; value: unknown }
   | { name: string; rejected: true; markers: string[] };
 
-const observe = async (database: D1Database): Promise<Observation[]> => {
+const observe = async (
+  database: D1Database,
+  rejectionMessages: string[],
+): Promise<Observation[]> => {
   const log: Observation[] = [];
   const attempt = async (name: string, run: () => Promise<unknown>) => {
     try {
       log.push({ name, rejected: false, value: await run() });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      rejectionMessages.push(message);
       log.push({
         name,
         rejected: true,
@@ -213,7 +217,19 @@ it('gives the same observations as Miniflare D1 for the statements the product u
   if (!realDatabase) throw new Error('Miniflare D1 was not started');
   const local = createSqliteD1Database();
   await initializeTestingDatabase(local);
-  const localLog = await observe(local);
-  const realLog = await observe(realDatabase);
-  expect(localLog).toEqual(realLog);
+  const localRejectionMessages: string[] = [];
+  const realRejectionMessages: string[] = [];
+  const localLog = await observe(local, localRejectionMessages);
+  const realLog = await observe(realDatabase, realRejectionMessages);
+  expect(localLog).toEqual(
+    realLog,
+    JSON.stringify(
+      {
+        localRejectionMessages,
+        realRejectionMessages,
+      },
+      null,
+      2,
+    ),
+  );
 });
