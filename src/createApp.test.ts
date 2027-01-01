@@ -417,6 +417,67 @@ describe('REST contract on a real D1 application', () => {
     expect(context.languageModel.requests.length).toBe(before);
   });
 
+  it('keeps draining a first-revision job started before the composition flag was on', async () => {
+    const context = await scratchArticle(compositionPreparation, {
+      articleCompositionEnabled: true,
+    });
+    const database = context.dependencies.database;
+    await database
+      .prepare(
+        'DELETE FROM reviews WHERE revision_id IN (SELECT id FROM revisions WHERE article_id=?)',
+      )
+      .bind(context.articleId)
+      .run();
+    await database
+      .prepare(
+        'DELETE FROM revision_settings WHERE revision_id IN (SELECT id FROM revisions WHERE article_id=?)',
+      )
+      .bind(context.articleId)
+      .run();
+    await database
+      .prepare('DELETE FROM revisions WHERE article_id=?')
+      .bind(context.articleId)
+      .run();
+    await database
+      .prepare('DELETE FROM composition_stages WHERE article_id=?')
+      .bind(context.articleId)
+      .run();
+    await database
+      .prepare('DELETE FROM llm_jobs WHERE job_key LIKE ? OR job_key LIKE ?')
+      .bind(`composition:${context.articleId}:%`, `reviews:%`)
+      .run();
+    const now = context.dependencies.clock.now().toISOString();
+    await context.dependencies.database
+      .prepare(
+        'INSERT INTO llm_jobs (id,job_key,kind,target_id,status,attempts,lease_until,error,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      )
+      .bind(
+        'legacy-first-revision-job',
+        `article:${context.articleId}:1`,
+        'article',
+        String(context.articleId),
+        'failed',
+        1,
+        null,
+        'previous attempt',
+        now,
+        now,
+      )
+      .run();
+    const requestsBefore = context.languageModel.requests.length;
+    await runScheduledTasks(context.dependencies);
+    const schemaNames = context.languageModel.requests
+      .slice(requestsBefore)
+      .map((request) => request.schemaName);
+    expect(schemaNames).toContain('article');
+    expect(schemaNames).not.toContain('compositionPlan');
+    const legacyJob = await context.dependencies.database
+      .prepare('SELECT status FROM llm_jobs WHERE id=?')
+      .bind('legacy-first-revision-job')
+      .first<{ status: string }>();
+    expect(legacyJob?.status).toBe('done');
+  });
+
   it('asks the writer to follow source, reader, or style-guide body length', async () => {
     const context = await scratchArticle(readerPreparation);
 

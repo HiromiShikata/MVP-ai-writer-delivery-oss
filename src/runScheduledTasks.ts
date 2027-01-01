@@ -720,7 +720,22 @@ async function processArticleWriteOrRevision(
         (comment) => comment.severity >= 4,
       ),
     );
-    if (!revision && dependencies.articleCompositionEnabled) {
+    const legacyJob = revision
+      ? null
+      : await row(
+          dependencies.database,
+          'SELECT * FROM llm_jobs WHERE job_key=?',
+          `article:${article.id}:1`,
+        );
+    const legacyJobStillClaimable =
+      legacyJob !== null &&
+      String(legacyJob.status) !== 'done' &&
+      Number(legacyJob.attempts) < 3;
+    if (
+      !revision &&
+      dependencies.articleCompositionEnabled &&
+      !legacyJobStillClaimable
+    ) {
       const series = await row(
         dependencies.database,
         'SELECT * FROM series WHERE id=?',
