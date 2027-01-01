@@ -508,6 +508,73 @@ describe('signup verification', () => {
     );
   });
 
+  it('creates an account with the documents current at application time after newer documents take effect', async () => {
+    const versionOneDocuments: readonly SeedDocument[] = [
+      { id: 'terms-v1', kind: 'terms_of_service', version: 1 },
+      { id: 'privacy-v1', kind: 'privacy_policy', version: 1 },
+      {
+        id: 'specified-v1',
+        kind: 'specified_commercial_transactions',
+        version: 1,
+      },
+    ];
+    const versionOneConsent = {
+      termsOfServiceVersion: 1,
+      privacyPolicyVersion: 1,
+      specifiedCommercialTransactionsVersion: 1,
+    };
+    const { context, response, token } = await requestSignupFlow({
+      documents: versionOneDocuments,
+      body: validRequestBody({ consent: versionOneConsent }),
+    });
+    expect(response.status).toBe(202);
+
+    for (const document of versionOneDocuments) {
+      await context.dependencies.database
+        .prepare(
+          'INSERT INTO LegalDocument (id, kind, version, body, effective_from) VALUES (?, ?, ?, ?, ?)',
+        )
+        .bind(
+          document.id.replace('-v1', '-v2'),
+          document.kind,
+          2,
+          `${document.kind} v2`,
+          '2026-12-24T01:00:00.000Z',
+        )
+        .run();
+    }
+    context.clock.advance(2 * 60);
+    const verificationIso = context.clock.now().toISOString();
+    const tenantsBefore = await tenantCount(context);
+    const usersBefore = await userCount(context);
+
+    const verification = await verifyWithToken(context.app, token);
+
+    expect(verification.status).toBe(201);
+    expect(await tenantCount(context)).toBe(tenantsBefore + 1);
+    expect(await userCount(context)).toBe(usersBefore + 1);
+    const user = await context.dependencies.database
+      .prepare('SELECT id FROM users WHERE email = ?')
+      .bind(applicantEmail)
+      .first<{ id: string }>();
+    const consents = await context.dependencies.database
+      .prepare(
+        'SELECT legal_document_id AS legalDocumentId, consented_at AS consentedAt FROM UserLegalDocument WHERE user_id = ?',
+      )
+      .bind(user?.id ?? '')
+      .all<{ legalDocumentId: string; consentedAt: string }>();
+
+    expect(consents.results.map((row) => row.legalDocumentId).sort()).toEqual(
+      versionOneDocuments.map((document) => document.id).sort(),
+    );
+    expect(consents.results.map((row) => row.consentedAt)).toEqual([
+      clockIso,
+      clockIso,
+      clockIso,
+    ]);
+    expect(verificationIso).not.toBe(clockIso);
+  });
+
   it('marks the signup request verified', async () => {
     const { context, token, before } = await requestSignupFlow();
     const requestTable = addedRows(
