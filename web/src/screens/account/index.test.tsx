@@ -43,9 +43,9 @@ describe('AccountScreen security links', () => {
     const personal = await waitRendered(() =>
       screen.getByRole('link', { name: '二要素認証' }),
     );
-    const tenant = screen.getByRole('link', {
-      name: 'テナントのセキュリティ設定',
-    });
+    const tenant = await waitRendered(() =>
+      screen.getByRole('link', { name: 'テナントのセキュリティ設定' }),
+    );
     const row = personal.closest('.account-security-links');
     expect(row).not.toBeNull();
     expect(row?.contains(tenant)).toBe(true);

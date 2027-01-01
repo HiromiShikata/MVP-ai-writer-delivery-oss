@@ -527,9 +527,6 @@ button {
     padding: 24px 32px;
   }
   .ui-card-content:has(.ui-table),
-  .ui-card-content:has(.responsive-table) {
-    padding: 0;
-  }
   .profile-grid {
     grid-template-columns: 1fr;
     gap: 18px;
@@ -608,6 +605,16 @@ button {
   }
 }
 
+.account-security-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.totp-requirement-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .recovery-codes-actions {
   display: flex;
   flex-wrap: wrap;

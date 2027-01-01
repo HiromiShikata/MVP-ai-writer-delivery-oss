@@ -161,7 +161,9 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
             isAdminScreen={isAdminScreen}
           />
         ) : (
-          <div className="tenant-switcher">{currentTenant?.name ?? ''}</div>
+          currentTenant && (
+            <div className="tenant-switcher">{currentTenant.name}</div>
+          )
         )}
         <div className="account-menu">
           <span className="avatar">

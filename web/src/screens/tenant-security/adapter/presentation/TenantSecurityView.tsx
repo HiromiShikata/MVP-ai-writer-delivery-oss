@@ -47,7 +47,7 @@ export function TenantSecurityView({
           <h2>二要素認証</h2>
         </CardHeader>
         <CardContent>
-          <label className="form-field">
+          <label className="form-field totp-requirement-toggle">
             <Checkbox
               checked={requireTotp}
               onChange={(event) => onRequireTotpChange(event.target.checked)}

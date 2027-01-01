@@ -43,6 +43,11 @@ export function AccountSecurityView({
 }): JSX.Element {
   const requiredByTenant = status.requiredByTenantSlugs.length > 0;
   const idle = panel.kind === 'none';
+  const enrolled = status.enrolled || panel.kind === 'recovery-codes';
+  const recoveryCodeCount =
+    panel.kind === 'recovery-codes'
+      ? panel.recoveryCodes.length
+      : status.recoveryCodeCount;
   return (
     <>
       <Card>
@@ -52,11 +57,11 @@ export function AccountSecurityView({
         <CardContent>
           <div className="profile-grid">
             <strong>状態</strong>
-            <span>{status.enrolled ? '設定済み' : '未設定'}</span>
-            {status.enrolled && (
+            <span>{enrolled ? '設定済み' : '未設定'}</span>
+            {enrolled && (
               <>
                 <strong>回復コード</strong>
-                <span>{`回復コードの残り ${status.recoveryCodeCount} 件`}</span>
+                <span>{`回復コードの残り ${recoveryCodeCount} 件`}</span>
               </>
             )}
           </div>
@@ -64,10 +69,12 @@ export function AccountSecurityView({
             <p className="field-error">所属テナントで二要素認証が必須です</p>
           )}
           {idle && error && <p className="field-error">{error}</p>}
-          {idle && !status.enrolled && (
-            <Button variant="primary" onClick={actions.onStartEnroll}>
-              認証アプリを設定
-            </Button>
+          {idle && !enrolled && (
+            <div className="recovery-codes-actions">
+              <Button variant="primary" onClick={actions.onStartEnroll}>
+                認証アプリを設定
+              </Button>
+            </div>
           )}
           {idle && status.enrolled && (
             <div className="recovery-codes-actions">

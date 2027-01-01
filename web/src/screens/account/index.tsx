@@ -40,12 +40,14 @@ export default function AccountScreen(): JSX.Element {
           <h2>セキュリティ</h2>
         </CardHeader>
         <CardContent>
-          <a href="/account/security">二要素認証</a>
-          {tenant?.isOwner && (
-            <a href={`/${tenant.slug}/settings/security`}>
-              テナントのセキュリティ設定
-            </a>
-          )}
+          <div className="account-security-links">
+            <a href="/account/security">二要素認証</a>
+            {tenant?.isOwner && (
+              <a href={`/${tenant.slug}/settings/security`}>
+                テナントのセキュリティ設定
+              </a>
+            )}
+          </div>
         </CardContent>
       </Card>
     </>
