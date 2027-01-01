@@ -50,9 +50,14 @@ afterEach(() => {
 });
 
 describe('authentication routing', () => {
-  it.each(['/account/security', '/example-corp/settings/security'])(
-    'redirects protected security route %s when self-signup is disabled',
-    async (path) => {
+  it.each([
+    ['/account/security', false],
+    ['/account/security', true],
+    ['/example-corp/settings/security', false],
+    ['/example-corp/settings/security', true],
+  ] as const)(
+    'redirects protected security route %s when account security is disabled and self-signup is %s',
+    async (path, selfSignupEnabled) => {
       window.history.pushState({}, '', path);
       vi.stubGlobal(
         'fetch',
@@ -73,7 +78,7 @@ describe('authentication routing', () => {
                     }
                   : requestPath === '/api/tenants/example-corp/security'
                     ? { requireTotp: false, notEnrolledCount: 0, members: [] }
-                    : { selfSignupEnabled: false },
+                    : { selfSignupEnabled, accountSecurityEnabled: false },
             ),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           );
@@ -81,6 +86,43 @@ describe('authentication routing', () => {
       );
       render(<App />);
       await waitRendered(() => expect(window.location.pathname).toBe('/login'));
+    },
+  );
+
+  it.each(['/account/security', '/example-corp/settings/security'])(
+    'keeps protected security route %s available when self-signup is disabled and account security is enabled',
+    async (path) => {
+      window.history.pushState({}, '', path);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const requestPath = new URL(
+            String(input),
+            'https://writer.example.test',
+          ).pathname;
+          const body =
+            requestPath === '/api/session'
+              ? { user: { ...baseUser, tenants: [{ slug: 'example-corp' }] } }
+              : requestPath === '/api/me/totp'
+                ? {
+                    enrolled: false,
+                    recoveryCodeCount: 0,
+                    requiredByTenantSlugs: [],
+                  }
+                : requestPath === '/api/tenants/example-corp/security'
+                  ? { requireTotp: false, notEnrolledCount: 0, members: [] }
+                  : {
+                      selfSignupEnabled: false,
+                      accountSecurityEnabled: true,
+                    };
+          return new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }),
+      );
+      render(<App />);
+      await waitRendered(() => expect(window.location.pathname).toBe(path));
     },
   );
   it.each([

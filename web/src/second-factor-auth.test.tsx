@@ -53,9 +53,12 @@ afterEach(() => {
 });
 
 describe('login second factor', () => {
-  it('asks for the authenticator code after a password that requires it, and signs in with a pasted code', async () => {
+  it('asks for the authenticator code with self-signup disabled when account security is enabled', async () => {
     installLocation('/login');
     const calls = installFetchRoutes({
+      'GET /api/public-settings': () => ({
+        body: { selfSignupEnabled: false, accountSecurityEnabled: true },
+      }),
       'POST /api/session': () => ({
         body: { mfaRequired: true, challengeToken: 'challenge-totp' },
       }),

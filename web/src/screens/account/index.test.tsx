@@ -32,7 +32,9 @@ describe('AccountScreen security links', () => {
           },
         },
       }),
-      'GET /api/public-settings': () => ({ body: { selfSignupEnabled: true } }),
+      'GET /api/public-settings': () => ({
+        body: { selfSignupEnabled: true, accountSecurityEnabled: true },
+      }),
     });
     render(
       <MemoryRouter initialEntries={['/account?tenant=acme']}>
@@ -52,7 +54,7 @@ describe('AccountScreen security links', () => {
     expect(row?.contains(tenant)).toBe(true);
   });
 
-  it('does not render security links while self-signup is disabled', async () => {
+  it('does not render security links while account security is disabled', async () => {
     installFetchRoutes({
       'GET /api/session': () => ({
         body: {
@@ -64,7 +66,7 @@ describe('AccountScreen security links', () => {
         },
       }),
       'GET /api/public-settings': () => ({
-        body: { selfSignupEnabled: false },
+        body: { selfSignupEnabled: true },
       }),
     });
     render(
@@ -82,5 +84,34 @@ describe('AccountScreen security links', () => {
     expect(
       screen.queryByRole('link', { name: 'テナントのセキュリティ設定' }),
     ).toBeNull();
+  });
+
+  it('renders security links while self-signup is disabled when account security is enabled', async () => {
+    installFetchRoutes({
+      'GET /api/session': () => ({
+        body: {
+          user: {
+            name: '試験 太郎',
+            email: 'taro@example.test',
+            tenants: [{ slug: 'acme', roleNames: ['Owner'], isOwner: true }],
+          },
+        },
+      }),
+      'GET /api/public-settings': () => ({
+        body: { selfSignupEnabled: false, accountSecurityEnabled: true },
+      }),
+    });
+    render(
+      <MemoryRouter initialEntries={['/account?tenant=acme']}>
+        <SessionProvider>
+          <AccountScreen />
+        </SessionProvider>
+      </MemoryRouter>,
+    );
+    expect(
+      await waitRendered(() =>
+        screen.getByRole('link', { name: '二要素認証' }),
+      ),
+    ).toBeTruthy();
   });
 });

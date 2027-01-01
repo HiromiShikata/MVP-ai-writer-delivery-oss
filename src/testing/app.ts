@@ -163,6 +163,7 @@ export async function createTestingApp(
     httpResponses?: Response[];
     articleDeliveryEnabled?: boolean;
     selfSignupEnabled?: boolean;
+    accountSecurityEnabled?: boolean;
     totpEncryptionKey?: string | null;
     databaseSnapshot?: DatabaseSnapshot;
     attemptLimiters?: AttemptLimiters;
@@ -235,6 +236,7 @@ export async function createTestingApp(
     },
     articleDeliveryEnabled: options.articleDeliveryEnabled ?? true,
     selfSignupEnabled: options.selfSignupEnabled ?? false,
+    accountSecurityEnabled: options.accountSecurityEnabled ?? false,
     attemptLimiters: options.attemptLimiters,
     attemptLimitsDisabled:
       options.attemptLimitsDisabled ?? options.attemptLimiters === undefined,

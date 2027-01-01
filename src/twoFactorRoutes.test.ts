@@ -134,10 +134,13 @@ const passwordChallenge = async (
 };
 
 describe('two-factor login and enrollment', () => {
-  it('returns not found for malformed enrollment confirmation while self-signup is disabled', async () => {
+  it.each([false, true])(
+    'returns not found for malformed enrollment confirmation while account security is disabled and self-signup is %s',
+    async (selfSignupEnabled) => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
-      selfSignupEnabled: false,
+      selfSignupEnabled,
+      accountSecurityEnabled: false,
     });
     const cases = [{ challengeToken: 'missing', code: 'abc' }, { challengeToken: 'missing' }];
     for (const body of cases) {
@@ -147,10 +150,14 @@ describe('two-factor login and enrollment', () => {
       );
       expect(response.status).toBe(404);
     }
-  });
+    },
+  );
 
-  it('returns bad request for malformed enrollment confirmation while self-signup is enabled', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+  it('returns bad request for malformed enrollment confirmation while account security is enabled', async () => {
+    const context = await createTestingApp({
+      selfSignupEnabled: false,
+      accountSecurityEnabled: true,
+    });
     const cases = [{ challengeToken: 'missing', code: 'abc' }, { challengeToken: 'missing' }];
     for (const body of cases) {
       const response = await context.app.request(
@@ -165,6 +172,7 @@ describe('two-factor login and enrollment', () => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
       selfSignupEnabled: false,
+      accountSecurityEnabled: false,
     });
     const { response, body } = await passwordChallenge(
       context,
@@ -181,6 +189,7 @@ describe('two-factor login and enrollment', () => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
       selfSignupEnabled: false,
+      accountSecurityEnabled: false,
     });
     await seedTotpCredential(context, 'pending');
     const { response, body } = await passwordChallenge(
@@ -194,10 +203,11 @@ describe('two-factor login and enrollment', () => {
     expect(await totpLoginChallengeCount(context)).toBe(0);
   });
 
-  it('requires an authenticator code while self-signup is disabled for an enrolled user', async () => {
+  it('signs in with a password while account security is disabled for an enrolled user', async () => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
       selfSignupEnabled: false,
+      accountSecurityEnabled: false,
     });
     await seedTotpCredential(context, 'active');
     const { response, body } = await passwordChallenge(
@@ -206,17 +216,15 @@ describe('two-factor login and enrollment', () => {
       ownerPassword,
     );
     expect(response.status).toBe(200);
-    expect(body).toEqual({
-      mfaRequired: true,
-      challengeToken: expect.any(String),
-    });
-    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(body).toMatchObject({ user: { email: ownerEmail } });
+    expect(response.headers.get('set-cookie')).toContain('session=');
   });
 
-  it('requires enrollment while self-signup is disabled for a tenant that requires two-factor login', async () => {
+  it('signs in with a password while account security is disabled for a tenant that requires two-factor login', async () => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
       selfSignupEnabled: false,
+      accountSecurityEnabled: false,
     });
     await context.dependencies.database
       .prepare('UPDATE tenants SET require_totp=1 WHERE slug=?')
@@ -228,17 +236,15 @@ describe('two-factor login and enrollment', () => {
       ownerPassword,
     );
     expect(response.status).toBe(200);
-    expect(body).toEqual({
-      enrollmentRequired: true,
-      challengeToken: expect.any(String),
-    });
-    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(body).toMatchObject({ user: { email: ownerEmail } });
+    expect(response.headers.get('set-cookie')).toContain('session=');
   });
 
   it('returns not found for a malformed enrollment code with a valid required-tenant challenge while the flag is off', async () => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
       selfSignupEnabled: false,
+      accountSecurityEnabled: false,
     });
     await context.dependencies.database
       .prepare('UPDATE tenants SET require_totp=1 WHERE slug=?')
@@ -250,24 +256,17 @@ describe('two-factor login and enrollment', () => {
       ownerPassword,
     );
     expect(challenge.response.status).toBe(200);
-    expect(challenge.body).toEqual({
-      enrollmentRequired: true,
-      challengeToken: expect.any(String),
-    });
-    const response = await context.app.request(
-      '/api/session/totp/enrollment/confirm',
-      json('POST', {
-        challengeToken: challenge.body.challengeToken,
-        code: 'abc',
-      }),
-    );
-    expect(response.status).toBe(404);
+    expect(challenge.body).toMatchObject({ user: { email: ownerEmail } });
+    expect(challenge.response.headers.get('set-cookie')).toContain('session=');
   });
 
-  it('hides account and tenant TOTP APIs while self-signup is disabled', async () => {
+  it.each([false, true])(
+    'hides account, session, and tenant TOTP APIs while account security is disabled and self-signup is %s',
+    async (selfSignupEnabled) => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
-      selfSignupEnabled: false,
+      selfSignupEnabled,
+      accountSecurityEnabled: false,
     });
     const cookie = await signIn(context.app, ownerEmail, ownerPassword);
     const requests: Promise<Response>[] = [
@@ -279,6 +278,14 @@ describe('two-factor login and enrollment', () => {
       context.app.request(
         '/api/me/totp/enrollment/confirm',
         json('POST', { code: '123456' }, cookie),
+      ),
+      context.app.request(
+        '/api/session/totp',
+        json('POST', { challengeToken: 'missing', code: '123456' }),
+      ),
+      context.app.request(
+        '/api/session/recovery-code',
+        json('POST', { challengeToken: 'missing', recoveryCode: 'missing' }),
       ),
       context.app.request(
         '/api/me/totp/recovery-codes',
@@ -310,13 +317,15 @@ describe('two-factor login and enrollment', () => {
     ];
     expect(
       (await Promise.all(requests)).map((response) => response.status),
-    ).toEqual([404, 404, 404, 404, 404, 404, 404, 404]);
-  });
+    ).toEqual([404, 404, 404, 404, 404, 404, 404, 404, 404, 404]);
+    },
+  );
 
-  it('allows enrollment APIs for a pending required-tenant challenge while the flag is off', async () => {
+  it('hides enrollment APIs while account security is disabled', async () => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
       selfSignupEnabled: false,
+      accountSecurityEnabled: false,
     });
     const { app, dependencies } = context;
     await dependencies.database
@@ -328,18 +337,19 @@ describe('two-factor login and enrollment', () => {
       ownerEmail,
       ownerPassword,
     );
-    expect(challenge.body).toMatchObject({ enrollmentRequired: true });
+    expect(challenge.body).toMatchObject({ user: { email: ownerEmail } });
     const response = await app.request(
       '/api/session/totp/enrollment',
       json('POST', { challengeToken: challenge.body.challengeToken }),
     );
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(404);
   });
 
   it('returns not found for an enrollment request without a pending challenge while the flag is off', async () => {
     const context = await createTestingApp({
       articleDeliveryEnabled: true,
       selfSignupEnabled: false,
+      accountSecurityEnabled: false,
     });
     const response = await context.app.request(
       '/api/session/totp/enrollment',
@@ -349,7 +359,7 @@ describe('two-factor login and enrollment', () => {
   });
 
   it('keeps password-only login unchanged for a user without a second factor', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const response = await context.app.request(
       '/api/session',
       json('POST', { email: ownerEmail, password: ownerPassword }),
@@ -361,8 +371,91 @@ describe('two-factor login and enrollment', () => {
     });
   });
 
+  it.each([
+    ['self-signup off, account security off', false, false],
+    ['self-signup on, account security off', true, false],
+    ['self-signup off, account security on', false, true],
+    ['self-signup on, account security on', true, true],
+  ])(
+    'applies the main sign-in flow for %s',
+    async (
+      _label,
+      selfSignupEnabled,
+      accountSecurityEnabled,
+    ) => {
+      const passwordOnly = await createTestingApp({
+        selfSignupEnabled,
+        accountSecurityEnabled,
+      });
+      const passwordOnlyResult = await passwordChallenge(
+        passwordOnly,
+        ownerEmail,
+        ownerPassword,
+      );
+      expect(passwordOnlyResult.response.status).toBe(200);
+      expect(passwordOnlyResult.response.headers.get('set-cookie')).toContain(
+        'session=',
+      );
+
+      const enrolled = await createTestingApp({
+        selfSignupEnabled,
+        accountSecurityEnabled,
+      });
+      await seedTotpCredential(enrolled, 'active');
+      const enrolledResult = await passwordChallenge(
+        enrolled,
+        ownerEmail,
+        ownerPassword,
+      );
+      expect(enrolledResult.response.status).toBe(200);
+      if (accountSecurityEnabled) {
+        expect(enrolledResult.body).toEqual({
+          mfaRequired: true,
+          challengeToken: expect.any(String),
+        });
+        expect(enrolledResult.response.headers.get('set-cookie')).toBeNull();
+      } else {
+        expect(enrolledResult.body).toMatchObject({
+          user: { email: ownerEmail },
+        });
+        expect(enrolledResult.response.headers.get('set-cookie')).toContain(
+          'session=',
+        );
+      }
+
+      const tenantRequired = await createTestingApp({
+        selfSignupEnabled,
+        accountSecurityEnabled,
+      });
+      await tenantRequired.dependencies.database
+        .prepare('UPDATE tenants SET require_totp=1 WHERE slug=?')
+        .bind(tenantSlug)
+        .run();
+      const tenantResult = await passwordChallenge(
+        tenantRequired,
+        ownerEmail,
+        ownerPassword,
+      );
+      expect(tenantResult.response.status).toBe(200);
+      if (accountSecurityEnabled) {
+        expect(tenantResult.body).toEqual({
+          enrollmentRequired: true,
+          challengeToken: expect.any(String),
+        });
+        expect(tenantResult.response.headers.get('set-cookie')).toBeNull();
+      } else {
+        expect(tenantResult.body).toMatchObject({
+          user: { email: ownerEmail },
+        });
+        expect(tenantResult.response.headers.get('set-cookie')).toContain(
+          'session=',
+        );
+      }
+    },
+  );
+
   it('enrols with a local QR, returns recovery codes once, stores them hashed, and then requires a code at login', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { app, dependencies } = context;
     const { secret, recoveryCodes } = await enrollOwner(context);
     expect(recoveryCodes).toHaveLength(10);
@@ -397,7 +490,7 @@ describe('two-factor login and enrollment', () => {
   });
 
   it('rejects the same code again with a new challenge in the same step', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { app } = context;
     const { secret } = await enrollOwner(context);
     const code = await codeAt(secret, context);
@@ -422,7 +515,7 @@ describe('two-factor login and enrollment', () => {
   });
 
   it('answers 429 after five wrong codes across challenges, even for the correct code', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { app } = context;
     const { secret } = await enrollOwner(context);
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -456,7 +549,7 @@ describe('two-factor login and enrollment', () => {
   });
 
   it('accepts each recovery code once', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { app } = context;
     const { recoveryCodes } = await enrollOwner(context);
     const first = await passwordChallenge(context, ownerEmail, ownerPassword);
@@ -482,7 +575,7 @@ describe('two-factor login and enrollment', () => {
   });
 
   it('turns the tenant requirement on without revoking an unenrolled Owner session, and requires enrolment at the next login', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { app } = context;
     const cookie = await signIn(app, ownerEmail, ownerPassword);
     const enable = await app.request(
@@ -532,7 +625,7 @@ describe('two-factor login and enrollment', () => {
   });
 
   it('issues no session when an invitation is accepted under the requirement, and completes with enrolment', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { app, dependencies } = context;
     const database = dependencies.database;
     const tenantId = await tenantIdOf(database);
@@ -591,6 +684,44 @@ describe('two-factor login and enrollment', () => {
     expect(confirm.status).toBe(200);
     expect(confirm.headers.get('set-cookie')).toContain('session=');
   });
+
+  it('issues a session when an invitation is accepted under a tenant requirement while account security is disabled', async () => {
+    const context = await createTestingApp({
+      selfSignupEnabled: true,
+      accountSecurityEnabled: false,
+    });
+    const { app, dependencies } = context;
+    const database = dependencies.database;
+    const tenantId = await tenantIdOf(database);
+    await database.batch([
+      database
+        .prepare('UPDATE tenants SET require_totp=1 WHERE id=?')
+        .bind(tenantId),
+      database
+        .prepare(
+          "INSERT INTO roles (id,tenant_id,name,permissions,fixed) VALUES ('member-role-disabled',?,'Member','[]',0)",
+        )
+        .bind(tenantId),
+      database
+        .prepare(
+          "INSERT INTO invitations (id,token_hash,email,role_id,channel_ids,expires_at,status) VALUES ('invitation-disabled',?,'disabled@example.test','member-role-disabled','[]',?,'pending')",
+        )
+        .bind(
+          await hash('invite-token-disabled'),
+          new Date(context.clock.now().getTime() + 86400000).toISOString(),
+        ),
+    ]);
+
+    const accepted = await app.request(
+      '/api/invitations/invite-token-disabled/acceptance',
+      json('POST', { name: 'Disabled Member', password: memberPassword }),
+    );
+    expect(accepted.status).toBe(201);
+    expect(accepted.headers.get('set-cookie')).toContain('session=');
+    expect(await readJson(accepted)).toMatchObject({
+      user: { email: 'disabled@example.test' },
+    });
+  });
 });
 
 describe('two-factor administration and recovery', () => {
@@ -632,7 +763,7 @@ describe('two-factor administration and recovery', () => {
   };
 
   it('lets the fixed Owner reset another user, revoking that user sessions and factor', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { app, dependencies } = context;
     await seedMember(context, true);
     const memberChallenge = await passwordChallenge(
@@ -666,7 +797,7 @@ describe('two-factor administration and recovery', () => {
   });
 
   it('revokes sessions and pending challenges on password reset, and keeps the factor', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { app, dependencies } = context;
     const database = dependencies.database;
     await seedMember(context, true);
@@ -714,7 +845,7 @@ describe('two-factor administration and recovery', () => {
   });
 
   it('refuses the security settings to a non-Owner with a custom role', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { app, dependencies } = context;
     await seedMember(context, false);
     await dependencies.database
@@ -738,7 +869,7 @@ describe('two-factor administration and recovery', () => {
   });
 
   it('lists each member with the authenticator state and the count not yet enrolled, and no secret', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { app, dependencies } = context;
     await seedMember(context, true);
     await dependencies.database
@@ -794,6 +925,7 @@ describe('two-factor administration and recovery', () => {
     const context = await createTestingApp({
       totpEncryptionKey: null,
       selfSignupEnabled: true,
+      accountSecurityEnabled: true,
     });
     const { app, dependencies } = context;
     const cookie = await signIn(app, ownerEmail, ownerPassword);
@@ -818,6 +950,7 @@ describe('two-factor administration and recovery', () => {
     const context = await createTestingApp({
       totpEncryptionKey: null,
       selfSignupEnabled: true,
+      accountSecurityEnabled: true,
     });
     const { app, dependencies } = context;
     const cookie = await signIn(app, ownerEmail, ownerPassword);
@@ -843,7 +976,7 @@ describe('two-factor administration and recovery', () => {
   });
 
   it('answers a wrong code during self-service enrolment with 401 and keeps the enrolment pending', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { app, dependencies } = context;
     const cookie = await signIn(app, ownerEmail, ownerPassword);
     const start = await app.request(
@@ -871,7 +1004,7 @@ describe('two-factor administration and recovery', () => {
   });
 
   it('activates the factor and writes its recovery codes in one write, so a failed code write leaves the enrolment pending', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     const { dependencies } = context;
     const userId = await userIdOf(dependencies.database, ownerEmail);
     const repository = new D1UserTotpCredentialRepository(
@@ -910,7 +1043,7 @@ describe('two-factor administration and recovery', () => {
   });
 
   it('enforces foreign keys for two-factor tables in the local D1', async () => {
-    const context = await createTestingApp({ selfSignupEnabled: true });
+    const context = await createTestingApp({ selfSignupEnabled: true, accountSecurityEnabled: true });
     await expect(
       context.dependencies.database
         .prepare(

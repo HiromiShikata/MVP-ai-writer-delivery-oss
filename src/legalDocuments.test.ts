@@ -57,7 +57,9 @@ describe('legal document routes', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ selfSignupEnabled: false });
+    expect(await response.json()).toEqual({
+      selfSignupEnabled: false,
+    });
   });
 
   it('returns the self-sign-up setting when enabled even if article delivery is disabled', async () => {
@@ -73,7 +75,36 @@ describe('legal document routes', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ selfSignupEnabled: true });
+    expect(await response.json()).toEqual({
+      selfSignupEnabled: true,
+    });
+  });
+
+  it('returns account security in public settings only when enabled', async () => {
+    const disabled = await createTestingApp({
+      selfSignupEnabled: true,
+      accountSecurityEnabled: false,
+    });
+    const disabledResponse = await requestJson(
+      disabled.app,
+      '/api/public-settings',
+      'GET',
+    );
+    expect(await disabledResponse.json()).toEqual({ selfSignupEnabled: true });
+
+    const enabled = await createTestingApp({
+      selfSignupEnabled: false,
+      accountSecurityEnabled: true,
+    });
+    const enabledResponse = await requestJson(
+      enabled.app,
+      '/api/public-settings',
+      'GET',
+    );
+    expect(await enabledResponse.json()).toEqual({
+      selfSignupEnabled: false,
+      accountSecurityEnabled: true,
+    });
   });
 
   it.each(['terms_of_service', 'unknown-kind'])(

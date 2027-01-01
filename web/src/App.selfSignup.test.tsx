@@ -176,7 +176,7 @@ beforeAll(async () => {
     ...unauthenticatedRoutes,
     'GET /api/public-settings': {
       status: 200,
-      body: { selfSignupEnabled: true },
+      body: { selfSignupEnabled: true, accountSecurityEnabled: false },
     },
     ...legalDocumentRoutes,
   });
@@ -189,7 +189,7 @@ beforeAll(async () => {
     ...unauthenticatedRoutes,
     'GET /api/public-settings': {
       status: 200,
-      body: { selfSignupEnabled: true },
+      body: { selfSignupEnabled: true, accountSecurityEnabled: false },
     },
     ...legalDocumentRoutes,
   });
@@ -202,7 +202,7 @@ beforeAll(async () => {
     ...unauthenticatedRoutes,
     'GET /api/public-settings': {
       status: 200,
-      body: { selfSignupEnabled: true },
+      body: { selfSignupEnabled: true, accountSecurityEnabled: false },
     },
     'POST /api/signup-verifications': {
       status: 201,
@@ -282,7 +282,7 @@ describe('login screen sign-up link', () => {
       ...unauthenticatedRoutes,
       'GET /api/public-settings': {
         status: 200,
-        body: { selfSignupEnabled: true },
+        body: { selfSignupEnabled: true, accountSecurityEnabled: false },
       },
     });
     window.history.pushState({}, '', '/login');
@@ -301,7 +301,7 @@ describe('login screen sign-up link', () => {
       ...unauthenticatedRoutes,
       'GET /api/public-settings': {
         status: 200,
-        body: { selfSignupEnabled: false },
+        body: { selfSignupEnabled: false, accountSecurityEnabled: false },
       },
     });
     window.history.pushState({}, '', '/login');
@@ -751,7 +751,7 @@ describe('self sign-up screens while the selfSignupEnabled flag is off', () => {
         ...legalDocumentRoutes,
         'GET /api/public-settings': {
           status: 200,
-          body: { selfSignupEnabled: false },
+          body: { selfSignupEnabled: false, accountSecurityEnabled: false },
         },
         'POST /api/signup-requests': {
           status: 202,
@@ -793,7 +793,7 @@ describe('self sign-up screens while the selfSignupEnabled flag is on', () => {
       ...legalDocumentRoutes,
       'GET /api/public-settings': {
         status: 200,
-        body: { selfSignupEnabled: true },
+        body: { selfSignupEnabled: true, accountSecurityEnabled: false },
       },
     });
     window.history.pushState({}, '', '/signup');
@@ -810,7 +810,7 @@ describe('self sign-up screens while the selfSignupEnabled flag is on', () => {
       ...unauthenticatedRoutes,
       'GET /api/public-settings': {
         status: 200,
-        body: { selfSignupEnabled: true },
+        body: { selfSignupEnabled: true, accountSecurityEnabled: false },
       },
       'POST /api/signup-verifications': {
         status: 201,
