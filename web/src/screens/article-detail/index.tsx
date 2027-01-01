@@ -233,6 +233,7 @@ export default function ArticleDetail(): JSX.Element {
             ) : (
               <RevisionBody
                 body={revision.body}
+                previousLayout={!featureFlags.webOperationMenusEnabled}
                 lineEvidences={revision.lineEvidences}
               />
             )}
@@ -274,11 +275,38 @@ export default function ArticleDetail(): JSX.Element {
 function RevisionBody({
   body,
   lineEvidences,
+  previousLayout,
 }: {
   body: string;
   lineEvidences: { lineNumber: number; sourceType: string; quote: string }[];
+  previousLayout: boolean;
 }): JSX.Element {
   const lines = body.split('\n');
+  if (previousLayout)
+    return (
+      <div>
+        {lines.map((line, index) => (
+          <div
+            key={`${index}-${line}`}
+            className="article-revision-line"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '38px 1fr 240px',
+              gap: 14,
+              padding: '7px 0',
+            }}
+          >
+            <span>{index + 1}</span>
+            <span>{line}</span>
+            <span>
+              {lineEvidences.find(
+                (evidence) => evidence.lineNumber === index + 1,
+              )?.quote ?? 'なし（語り）'}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
   const hasEvidence = lineEvidences.some(
     (evidence) =>
       evidence.sourceType !== 'none' && evidence.quote.trim() !== '',

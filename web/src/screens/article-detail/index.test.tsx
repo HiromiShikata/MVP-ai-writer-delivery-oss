@@ -373,6 +373,25 @@ describe('article detail body lines', () => {
     expect(screen.queryByText('なし（語り）')).toBeNull();
   });
 
+  it('keeps the previous numbered layout when the web operation menus are off', async () => {
+    installFetch(false, bodyWithBlankLine);
+    window.history.pushState(
+      {},
+      '',
+      '/example-corp/articles/article-1?tab=revision&revision=1',
+    );
+    const { container } = render(<App />);
+    await waitRendered(() => screen.getByText('二行目'));
+    const rows = Array.from(
+      container.querySelectorAll('.article-revision-line'),
+    ).map((row) => row.textContent);
+    expect(rows).toHaveLength(
+      bodyWithBlankLine.revisions[0].body.split('\n').length,
+    );
+    expect(rows[0]).toMatch(/^1一行目/);
+    expect(rows[1]).toMatch(/^2.*なし（語り）$/);
+  });
+
   it('shows only the body when no line has an evidence quote', async () => {
     installFetch(true, {
       ...bodyWithBlankLine,
