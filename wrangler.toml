@@ -29,6 +29,7 @@ APP_BASE_URL = "https://mvp-ai-writer-delivery.umino-seisaku.workers.dev"
 SES_REGION = "ap-northeast-1"
 MAIL_FROM = "no-reply@uminoseisaku.com"
 ARTICLE_DELIVERY_ENABLED = "true"
+ARTICLE_COMPOSITION_ENABLED = "false"
 WEB_OPERATION_MENUS_ENABLED = "false"
 CSV_BULK_IMPORT_ENABLED = "false"
 [observability]

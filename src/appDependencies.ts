@@ -23,6 +23,7 @@ export type AppDependencies = {
   appBaseUrl: string;
   secrets: Record<string, string>;
   articleDeliveryEnabled: boolean;
+  articleCompositionEnabled: boolean;
   selfSignupEnabled: boolean;
   webOperationMenusEnabled: boolean;
 };

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   compositionFromStages,
+  draftStageOf,
+  requireStageOutput,
   compositionStageGroups,
   displayOrder,
   nextCompositionStages,
@@ -24,19 +26,54 @@ describe('nextCompositionStages', () => {
   it.each([
     { completed: [], expected: ['plan'] },
     { completed: ['plan'], expectedLength: 7 },
-    { completed: ['plan', 'vote1', 'vote2', 'vote3', 'vote4', 'vote5', 'vote6', 'vote7'], expected: ['draft1', 'draft2', 'draft3'] },
-    { completed: ['plan', 'vote1', 'vote2', 'vote3', 'vote4', 'vote5', 'vote6', 'vote7', 'draft1', 'draft2', 'draft3', 'read'], expected: ['finish'] },
+    {
+      completed: [
+        'plan',
+        'vote1',
+        'vote2',
+        'vote3',
+        'vote4',
+        'vote5',
+        'vote6',
+        'vote7',
+      ],
+      expected: ['draft1', 'draft2', 'draft3'],
+    },
+    {
+      completed: [
+        'plan',
+        'vote1',
+        'vote2',
+        'vote3',
+        'vote4',
+        'vote5',
+        'vote6',
+        'vote7',
+        'draft1',
+        'draft2',
+        'draft3',
+        'read',
+      ],
+      expected: ['finish'],
+    },
     { completed: all, expected: [] },
-  ])('returns the next group for $completed', ({ completed, expected, expectedLength }) => {
-    const next = nextCompositionStages(new Set(completed));
-    if (expected) expect(next).toEqual(expected);
-    if (expectedLength) expect(next).toHaveLength(expectedLength);
-  });
+  ])(
+    'returns the next group for $completed',
+    ({ completed, expected, expectedLength }) => {
+      const next = nextCompositionStages(new Set(completed));
+      if (expected) expect(next).toEqual(expected);
+      if (expectedLength) expect(next).toHaveLength(expectedLength);
+    },
+  );
 
   it('runs only the missing members of a partly finished group', () => {
-    expect(nextCompositionStages(new Set(['plan', 'vote1', 'vote3']))).toEqual(
-      ['vote2', 'vote4', 'vote5', 'vote6', 'vote7'],
-    );
+    expect(nextCompositionStages(new Set(['plan', 'vote1', 'vote3']))).toEqual([
+      'vote2',
+      'vote4',
+      'vote5',
+      'vote6',
+      'vote7',
+    ]);
   });
 });
 
@@ -45,11 +82,14 @@ describe('displayOrder', () => {
     { count: 3, readerIndex: 0 },
     { count: 10, readerIndex: 4 },
     { count: 15, readerIndex: 6 },
-  ])('is a permutation for $count items and reader $readerIndex', ({ count, readerIndex }) => {
-    expect([...displayOrder(count, readerIndex)].sort((a, b) => a - b)).toEqual(
-      Array.from({ length: count }, (_, index) => index),
-    );
-  });
+  ])(
+    'is a permutation for $count items and reader $readerIndex',
+    ({ count, readerIndex }) => {
+      expect(
+        [...displayOrder(count, readerIndex)].sort((a, b) => a - b),
+      ).toEqual(Array.from({ length: count }, (_, index) => index));
+    },
+  );
 
   it('gives different readers different orders', () => {
     expect(displayOrder(15, 0)).not.toEqual(displayOrder(15, 1));
@@ -57,10 +97,17 @@ describe('displayOrder', () => {
 });
 
 describe('rankSubjects and rankLearnings', () => {
-  const vote = (readerIndex: number, subjects: number[], learnings: number[]): VoteRecord => ({
+  const vote = (
+    readerIndex: number,
+    subjects: number[],
+    learnings: number[],
+  ): VoteRecord => ({
     readerIndex,
     output: {
-      subjects: subjects.map((number) => ({ number, impression: `impression of ${number}` })),
+      subjects: subjects.map((number) => ({
+        number,
+        impression: `impression of ${number}`,
+      })),
       learnings: learnings.map((number) => ({ number })),
     },
   });
@@ -101,7 +148,11 @@ describe('rankSubjects and rankLearnings', () => {
 
 describe('reconcileLineEvidences', () => {
   const body = 'first line\nsecond line\nthird line';
-  const line = (lineNumber: number, text: string, sourceType: GroundingLine['sourceType'] = 'sourceMaterial'): GroundingLine => ({
+  const line = (
+    lineNumber: number,
+    text: string,
+    sourceType: GroundingLine['sourceType'] = 'sourceMaterial',
+  ): GroundingLine => ({
     lineNumber,
     text,
     sourceType,
@@ -111,38 +162,79 @@ describe('reconcileLineEvidences', () => {
   it.each([
     {
       name: 'keeps evidence when every grounding line matches the body',
-      grounding: [line(1, 'first line'), line(2, 'second line', 'none'), line(3, 'third line')],
+      grounding: [
+        line(1, 'first line'),
+        line(2, 'second line', 'none'),
+        line(3, 'third line'),
+      ],
       expected: ['sourceMaterial', 'none', 'sourceMaterial'],
     },
     {
       name: 'marks a line none when the grounding text differs from the body',
-      grounding: [line(1, 'first line'), line(2, 'rewritten line'), line(3, 'third line')],
+      grounding: [
+        line(1, 'first line'),
+        line(2, 'rewritten line'),
+        line(3, 'third line'),
+      ],
       expected: ['sourceMaterial', 'none', 'sourceMaterial'],
     },
-    { name: 'marks every line none when no grounding line is returned', grounding: [], expected: ['none', 'none', 'none'] },
+    {
+      name: 'marks every line none when no grounding line is returned',
+      grounding: [],
+      expected: ['none', 'none', 'none'],
+    },
   ])('$name', ({ grounding, expected }) => {
-    expect(reconcileLineEvidences(body, grounding).map((item) => item.sourceType)).toEqual(expected);
+    expect(
+      reconcileLineEvidences(body, grounding).map((item) => item.sourceType),
+    ).toEqual(expected);
   });
 });
 
 describe('compositionFromStages', () => {
   const votes = Object.fromEntries(
-    ['vote1', 'vote2', 'vote3', 'vote4', 'vote5', 'vote6', 'vote7'].map((stage) => [
-      stage,
-      { subjects: [{ number: 1, impression: 'first impression' }], learnings: [{ number: 1 }] },
-    ]),
+    ['vote1', 'vote2', 'vote3', 'vote4', 'vote5', 'vote6', 'vote7'].map(
+      (stage) => [
+        stage,
+        {
+          subjects: [{ number: 1, impression: 'first impression' }],
+          learnings: [{ number: 1 }],
+        },
+      ],
+    ),
   );
   const reading = {
     readings: [
-      { draft: 1, stoppedAt: null, likedLines: ['x'], unneededLines: [], snagPhrases: [], takeaway: 't1', interestScore: 3, learningScore: 4 },
-      { draft: 2, stoppedAt: 'stop', likedLines: [], unneededLines: ['y'], snagPhrases: [], takeaway: 't2', interestScore: 7, learningScore: 8 },
+      {
+        draft: 1,
+        stoppedAt: null,
+        likedLines: ['x'],
+        unneededLines: [],
+        snagPhrases: [],
+        takeaway: 't1',
+        interestScore: 3,
+        learningScore: 4,
+      },
+      {
+        draft: 2,
+        stoppedAt: 'stop',
+        likedLines: [],
+        unneededLines: ['y'],
+        snagPhrases: [],
+        takeaway: 't2',
+        interestScore: 7,
+        learningScore: 8,
+      },
     ],
     bestDraft: 2,
     improvements: ['a'],
   };
   it.each([
     { name: 'returns null without saved stages', outputs: {}, expected: null },
-    { name: 'returns null while votes are incomplete', outputs: { plan, vote1: votes.vote1, read: reading }, expected: null },
+    {
+      name: 'returns null while votes are incomplete',
+      outputs: { plan, vote1: votes.vote1, read: reading },
+      expected: null,
+    },
     {
       name: 'maps the ranked subjects, the reason and the best draft reading',
       outputs: { plan, ...votes, read: reading },
@@ -151,7 +243,9 @@ describe('compositionFromStages', () => {
           expect.objectContaining({ rank: 1, impression: 'first impression' }),
         ]),
         selectedSubject: expect.any(String),
-        selectionReason: expect.stringMatching(/^7人の読者のうち\d+人が選び、合計\d+点$/),
+        selectionReason: expect.stringMatching(
+          /^7人の読者のうち\d+人が選び、合計\d+点$/,
+        ),
         readerFeedback: {
           stoppedAt: 'stop',
           likedLines: [],
@@ -164,5 +258,68 @@ describe('compositionFromStages', () => {
     },
   ])('$name', ({ outputs, expected }) => {
     expect(compositionFromStages(outputs)).toEqual(expected);
+  });
+});
+
+describe('vote and stage guards', () => {
+  const voteOf = (subjects: number[], learnings: number[]): VoteRecord => ({
+    readerIndex: 0,
+    output: {
+      subjects: subjects.map((number) => ({ number, impression: 'i' })),
+      learnings: learnings.map((number) => ({ number })),
+    },
+  });
+  it.each([
+    {
+      name: 'five subjects',
+      vote: voteOf([1, 2, 3, 4, 5], []),
+      rank: 'subjects',
+    },
+    {
+      name: 'a subject number outside the list',
+      vote: voteOf([9], []),
+      rank: 'subjects',
+    },
+    {
+      name: 'the same subject twice',
+      vote: voteOf([1, 1], []),
+      rank: 'subjects',
+    },
+    {
+      name: 'four learnings',
+      vote: voteOf([], [1, 2, 3, 1]),
+      rank: 'learnings',
+    },
+    {
+      name: 'a learning number outside the list',
+      vote: voteOf([], [9]),
+      rank: 'learnings',
+    },
+    {
+      name: 'the same learning twice',
+      vote: voteOf([], [2, 2]),
+      rank: 'learnings',
+    },
+  ])('rejects $name', ({ vote, rank }) => {
+    const rankFn = rank === 'subjects' ? rankSubjects : rankLearnings;
+    expect(() => rankFn(plan, [vote])).toThrow();
+  });
+
+  it.each([
+    { bestDraft: 1, expected: 'draft1' },
+    { bestDraft: 3, expected: 'draft3' },
+    { bestDraft: 0, expected: null },
+    { bestDraft: 4, expected: null },
+  ])('maps bestDraft $bestDraft to $expected', ({ bestDraft, expected }) => {
+    const reading = { readings: [], bestDraft, improvements: [] };
+    if (expected) expect(draftStageOf(reading)).toBe(expected);
+    else expect(() => draftStageOf(reading)).toThrow();
+  });
+
+  it('throws when a stage has no saved output', () => {
+    expect(() => requireStageOutput({}, 'read')).toThrow(
+      'composition stage read has no saved output',
+    );
+    expect(requireStageOutput({ read: 1 }, 'read')).toBe(1);
   });
 });

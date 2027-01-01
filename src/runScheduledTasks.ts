@@ -8,11 +8,13 @@ import {
   compositionSystemPrompts,
   compositionUserPrompts,
   draftVariations,
+  draftStageOf,
   draftStages,
   nextCompositionStages,
   rankLearnings,
   rankSubjects,
   reconcileLineEvidences,
+  requireStageOutput,
   voteStages,
   type CompositionContext,
   type CompositionStage,
@@ -541,18 +543,15 @@ const compositionPrompt = (
   context: CompositionContext,
   outputs: Partial<Record<CompositionStage, unknown>>,
 ): string => {
-  const saved = <T>(name: CompositionStage): T => {
-    const value = outputs[name];
-    if (value === undefined)
-      throw new Error(`composition stage ${name} has no saved output`);
-    return value as T;
-  };
+  const saved = <T>(name: CompositionStage): T =>
+    requireStageOutput(outputs, name) as T;
   if (stage === 'plan') return compositionUserPrompts.plan(context);
   if (stage.startsWith('vote'))
     return compositionUserPrompts.vote({
-      readerProfile: saved<PlanOutput>('plan').readers[
-        voteStages.indexOf(stage as (typeof voteStages)[number])
-      ] ?? '',
+      readerProfile:
+        saved<PlanOutput>('plan').readers[
+          voteStages.indexOf(stage as (typeof voteStages)[number])
+        ] ?? '',
       plan: saved<PlanOutput>('plan'),
       readerIndex: voteStages.indexOf(stage as (typeof voteStages)[number]),
     });
@@ -568,7 +567,10 @@ const compositionPrompt = (
       plan,
       subject: subject.subject,
       learning: learning.learning,
-      variation: draftVariations[draftStages.indexOf(stage as (typeof draftStages)[number])] ?? '',
+      variation:
+        draftVariations[
+          draftStages.indexOf(stage as (typeof draftStages)[number])
+        ] ?? '',
     });
   }
   if (stage === 'read')
@@ -578,9 +580,7 @@ const compositionPrompt = (
     });
   if (stage === 'finish') {
     const reading = saved<ReadingOutput>('read');
-    const chosen = draftStages[reading.bestDraft - 1];
-    if (!chosen)
-      throw new Error(`bestDraft ${reading.bestDraft} is not a draft`);
+    const chosen = draftStageOf(reading);
     const plan = saved<PlanOutput>('plan');
     const votes = compositionVotes(outputs);
     const learning = rankLearnings(plan, votes)[0];
@@ -600,12 +600,10 @@ const compositionPrompt = (
 const compositionVotes = (
   outputs: Partial<Record<CompositionStage, unknown>>,
 ): VoteRecord[] =>
-  voteStages.map((stage, readerIndex) => {
-    const output = outputs[stage];
-    if (output === undefined)
-      throw new Error(`composition stage ${stage} has no saved output`);
-    return { readerIndex, output: output as VoteOutput };
-  });
+  voteStages.map((stage, readerIndex) => ({
+    readerIndex,
+    output: requireStageOutput(outputs, stage) as VoteOutput,
+  }));
 async function processFirstRevisionStage(
   dependencies: AppDependencies,
   series: DatabaseRow,
@@ -626,14 +624,25 @@ async function processFirstRevisionStage(
   );
   const context = await seriesContext(dependencies, series);
   if (stages.length === 0) {
-    const finish = outputs.finish as FinishOutput;
-    const grounding = outputs.grounding as GroundingOutput;
-    await saveRevision(dependencies, article, context, 1, {
-      title: finish.title,
-      body: finish.body,
-      lineEvidences: reconcileLineEvidences(finish.body, grounding.lines),
-    });
-    return true;
+    const finalized = await executeJob(
+      dependencies,
+      `composition:${article.id}:1:finalize`,
+      'composition',
+      String(article.id),
+      async () => {
+        const finish = requireStageOutput(outputs, 'finish') as FinishOutput;
+        const grounding = requireStageOutput(
+          outputs,
+          'grounding',
+        ) as GroundingOutput;
+        await saveRevision(dependencies, article, context, 1, {
+          title: finish.title,
+          body: finish.body,
+          lineEvidences: reconcileLineEvidences(finish.body, grounding.lines),
+        });
+      },
+    );
+    return finalized.consumed;
   }
   const promptContext: CompositionContext = {
     seriesTitle: String(series.title),
@@ -674,7 +683,12 @@ async function processFirstRevisionStage(
               dependencies.clock.now().toISOString(),
             )
             .run();
-          await recordUsage(dependencies, series.tenant_id, 'article', response);
+          await recordUsage(
+            dependencies,
+            series.tenant_id,
+            'article',
+            response,
+          );
         },
       ),
     ),
@@ -706,7 +720,7 @@ async function processArticleWriteOrRevision(
         (comment) => comment.severity >= 4,
       ),
     );
-    if (!revision) {
+    if (!revision && dependencies.articleCompositionEnabled) {
       const series = await row(
         dependencies.database,
         'SELECT * FROM series WHERE id=?',
@@ -717,17 +731,18 @@ async function processArticleWriteOrRevision(
         return true;
       continue;
     }
-    if (severe && Number(revision.number) < 3) {
+    if (!revision || (severe && Number(revision.number) < 3)) {
       const series = await row(
         dependencies.database,
         'SELECT * FROM series WHERE id=?',
         article.series_id,
       );
       if (!series) continue;
+      const jobType = revision ? 'revision' : 'article';
       const result = await executeJob(
         dependencies,
-        `revision:${article.id}:${Number(revision.number) + 1}`,
-        'revision',
+        `${jobType}:${article.id}:${Number(revision?.number ?? 0) + 1}`,
+        jobType,
         String(article.id),
         () =>
           createArticleRevision(
@@ -1032,7 +1047,9 @@ async function processDeliveries(dependencies: AppDependencies): Promise<void> {
       console.error(error);
       try {
         const detail =
-          error instanceof Error ? (error.stack ?? error.message) : String(error);
+          error instanceof Error
+            ? (error.stack ?? error.message)
+            : String(error);
         await recordOperatorErrorReport(
           dependencies.database,
           dependencies.clock,

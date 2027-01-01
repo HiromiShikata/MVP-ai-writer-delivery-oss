@@ -154,21 +154,53 @@ const originalIndex = (
   return index;
 };
 
+const assertVotePicks = (
+  listed: number[],
+  maximum: number,
+  label: string,
+): void => {
+  if (listed.length > maximum)
+    throw new Error(`a reader may pick at most ${maximum} ${label}`);
+  if (new Set(listed).size !== listed.length)
+    throw new Error(`a reader picked the same ${label} twice`);
+};
+
+export const draftStageOf = (
+  reading: ReadingOutput,
+): (typeof draftStages)[number] => {
+  const stage = draftStages[reading.bestDraft - 1];
+  if (!stage) throw new Error(`bestDraft ${reading.bestDraft} is not a draft`);
+  return stage;
+};
+
+export const requireStageOutput = (
+  outputs: Partial<Record<CompositionStage, unknown>>,
+  stage: CompositionStage,
+): unknown => {
+  const value = outputs[stage];
+  if (value === undefined)
+    throw new Error(`composition stage ${stage} has no saved output`);
+  return value;
+};
+
 export const rankSubjects = (
   plan: PlanOutput,
   votes: VoteRecord[],
 ): RankedSubject[] => {
   const tally = new Map<number, RankedSubject>();
   for (const vote of votes) {
+    assertVotePicks(
+      vote.output.subjects.map((item) => item.number),
+      subjectPoints.length,
+      'subjects',
+    );
     vote.output.subjects.forEach((item, position) => {
       const index = originalIndex(
         plan.subjectIdeas.length,
         vote.readerIndex,
         item.number,
       );
-      const points = subjectPoints[position];
-      if (points === undefined)
-        throw new Error('a reader may pick at most 4 subjects');
+      const points = subjectPoints[position] ?? 0;
       const current = tally.get(index) ?? {
         subjectIndex: index,
         subject: plan.subjectIdeas[index] ?? '',
@@ -195,15 +227,18 @@ export const rankLearnings = (
 ): RankedLearning[] => {
   const tally = new Map<number, RankedLearning>();
   for (const vote of votes) {
+    assertVotePicks(
+      vote.output.learnings.map((item) => item.number),
+      learningPoints.length,
+      'learnings',
+    );
     vote.output.learnings.forEach((item, position) => {
       const index = originalIndex(
         plan.learnings.length,
         vote.readerIndex,
         item.number,
       );
-      const points = learningPoints[position];
-      if (points === undefined)
-        throw new Error('a reader may pick at most 3 learnings');
+      const points = learningPoints[position] ?? 0;
       const current = tally.get(index) ?? {
         learningIndex: index,
         learning: plan.learnings[index] ?? '',
@@ -298,7 +333,7 @@ export const draftVariations = [
   'ライターの仕事の目線が、学びの一文に効いているようにします。',
 ] as const;
 
-const voteSystemPrompt = `あなたは次の読者です。読者の説明に書かれた人として、仕事始めの朝の受信箱を思い浮かべてください。与えられた件名の候補のうち、手を止めて開くものを、開きたい順に最大4つ、番号と、頭に浮かんだことを一言で書いてください。学びの候補のうち、「うちのことだ」と思い当たり、人に話したくなるものを、強い順に最大3つ、番号で選んでください。どれも選ばない場合は空の配列にしてください。`;
+const voteSystemPrompt = `あなたは次の読者です。読者の説明に書かれた人として、仕事始めの朝の受信箱を思い浮かべてください。与えられた件名の候補のうち、手を止めて開くものを、開きたい順に最大4つ、番号と、頭に浮かんだことを一言で書いてください。学びの候補のうち、「うちのことだ」と思い当たり、人に話したくなるものを、強い順に1つから3つ、番号で選んでください。`;
 
 export const compositionSystemPrompts: Record<CompositionStage, string> = {
   plan: `あなたは、忙しい経営者が受信箱で思わず開く便りを長年作ってきた編集者です。下の素材から、件名を15案、学びを10案、出してください。件名は、言い方だけの違いを1案と数えず、どの瞬間を切り取るか、誰の言葉か、どこに落差があるかを変えます。学びは、この出来事で裏返った思い込みを、書き手の側の気づきとして1文で言い切ったものにします。助言、別の職場のたとえ話は書きません。次に、上位5案について、話の入り方（挨拶の次の最初の2文）、もっともな理由、種明かしの1文、オチの1文を書いてください。最後に、読者の説明から、業種、立場、年齢の違う7人の読者の像を作ってください。\n\n${craft}\n\n${writingRules}`,
@@ -343,11 +378,15 @@ export const compositionUserPrompts = {
       section('あなたの人物像', input.readerProfile),
       section(
         '件名の候補',
-        numbered(subjectOrder.map((index) => input.plan.subjectIdeas[index] ?? '')),
+        numbered(
+          subjectOrder.map((index) => input.plan.subjectIdeas[index] ?? ''),
+        ),
       ),
       section(
         '学びの候補',
-        numbered(learningOrder.map((index) => input.plan.learnings[index] ?? '')),
+        numbered(
+          learningOrder.map((index) => input.plan.learnings[index] ?? ''),
+        ),
       ),
     ].join('\n\n');
   },
@@ -532,7 +571,10 @@ export const compositionSchemas: Record<
   },
 };
 
-function voteSchema(): { schemaName: LanguageSchemaName; jsonSchema: Record<string, unknown> } {
+function voteSchema(): {
+  schemaName: LanguageSchemaName;
+  jsonSchema: Record<string, unknown>;
+} {
   return {
     schemaName: 'compositionVote',
     jsonSchema: {
@@ -540,6 +582,7 @@ function voteSchema(): { schemaName: LanguageSchemaName; jsonSchema: Record<stri
       properties: {
         subjects: {
           type: 'array',
+          maxItems: subjectPoints.length,
           items: {
             type: 'object',
             properties: {
@@ -552,6 +595,7 @@ function voteSchema(): { schemaName: LanguageSchemaName; jsonSchema: Record<stri
         },
         learnings: {
           type: 'array',
+          maxItems: learningPoints.length,
           items: {
             type: 'object',
             properties: { number: { type: 'integer' } },
@@ -586,7 +630,11 @@ export const reconcileLineEvidences = (
   });
 
 export type RevisionComposition = {
-  subjectCandidates: Array<{ rank: number; subject: string; impression: string }>;
+  subjectCandidates: Array<{
+    rank: number;
+    subject: string;
+    impression: string;
+  }>;
   selectedSubject: string;
   selectionReason: string;
   readerFeedback: {

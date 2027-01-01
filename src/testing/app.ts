@@ -209,6 +209,7 @@ export async function createTestingApp(
     reviewSeverities?: number[] | number[][];
     httpResponses?: Response[];
     articleDeliveryEnabled?: boolean;
+    articleCompositionEnabled?: boolean;
     selfSignupEnabled?: boolean;
     webOperationMenusEnabled?: boolean;
     databaseSnapshot?: DatabaseSnapshot;
@@ -286,6 +287,7 @@ export async function createTestingApp(
       OPENAI_API_KEY: 'must-not-leak',
     },
     articleDeliveryEnabled: options.articleDeliveryEnabled ?? true,
+    articleCompositionEnabled: options.articleCompositionEnabled ?? false,
     selfSignupEnabled: options.selfSignupEnabled ?? false,
     webOperationMenusEnabled: options.webOperationMenusEnabled ?? true,
     attemptLimiters: options.attemptLimiters,

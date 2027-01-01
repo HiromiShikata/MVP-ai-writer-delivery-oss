@@ -11,6 +11,7 @@ import { createPreparation, type PreparationStep } from './preparation';
 export type ArticleSetupOptions = {
   reviewSeverities?: number[] | number[][];
   articleDeliveryEnabled?: boolean;
+  articleCompositionEnabled?: boolean;
   selfSignupEnabled?: boolean;
   webOperationMenusEnabled?: boolean;
 };

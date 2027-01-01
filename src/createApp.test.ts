@@ -92,6 +92,10 @@ async function createArticleContext(
 }
 
 const planPreparation = createArticlePreparation({ reviewSeverities: [1] });
+const compositionPreparation = createArticlePreparation({
+  reviewSeverities: [1],
+  articleCompositionEnabled: true,
+});
 const readerPreparation = createArticlePreparation(
   { reviewSeverities: [1] },
   { readerDescription: '展示会読者（本文は350字以内）' },
@@ -100,10 +104,14 @@ const channelPreparation = createArticlePreparation({ reviewSeverities: [1] });
 
 const scratchArticle = async (
   entry: ReturnType<typeof createArticlePreparation>,
+  options: { articleCompositionEnabled?: boolean } = {},
 ) => {
   await completePreparation(entry.preparation);
   const article = entry.prepared();
-  await createTestingApp({ databaseSnapshot: article.snapshot });
+  await createTestingApp({
+    databaseSnapshot: article.snapshot,
+    articleCompositionEnabled: options.articleCompositionEnabled,
+  });
   return {
     ...article.context,
     cookie: article.cookie,
@@ -357,11 +365,13 @@ describe('REST contract on a real D1 application', () => {
       context.languageModel.requests.map(
         (request) => (request as { schemaName: string }).schemaName,
       ),
-    ).toEqual(expect.arrayContaining(['seriesPlan', 'compositionDraft', 'review']));
+    ).toEqual(expect.arrayContaining(['seriesPlan', 'article', 'review']));
   });
 
   it('writes the first revision in staged order, saves each stage once, and exposes the composition', async () => {
-    const context = await scratchArticle(planPreparation);
+    const context = await scratchArticle(compositionPreparation, {
+      articleCompositionEnabled: true,
+    });
     const schemaNames = () =>
       context.languageModel.requests.map(
         (request) => (request as { schemaName: string }).schemaName,
@@ -377,7 +387,9 @@ describe('REST contract on a real D1 application', () => {
       'review',
     ]);
     const stages = await context.dependencies.database
-      .prepare('SELECT COUNT(*) AS count FROM composition_stages WHERE article_id=?')
+      .prepare(
+        'SELECT COUNT(*) AS count FROM composition_stages WHERE article_id=?',
+      )
       .bind(context.articleId)
       .first<{ count: number }>();
     expect(stages?.count).toBe(14);
@@ -397,7 +409,9 @@ describe('REST contract on a real D1 application', () => {
   });
 
   it('does not call a saved stage again on a later scheduler pass', async () => {
-    const context = await scratchArticle(planPreparation);
+    const context = await scratchArticle(compositionPreparation, {
+      articleCompositionEnabled: true,
+    });
     const before = context.languageModel.requests.length;
     await runScheduledTasks(context.dependencies);
     expect(context.languageModel.requests.length).toBe(before);
@@ -407,16 +421,18 @@ describe('REST contract on a real D1 application', () => {
     const context = await scratchArticle(readerPreparation);
 
     const articleRequest = context.languageModel.requests.find(
-      (request) => request.schemaName === 'compositionDraft',
+      (request) => request.schemaName === 'article',
     );
     expect(articleRequest).toBeDefined();
     expect(articleRequest?.systemPrompt).not.toMatch(/800|1500/);
     expect(articleRequest?.systemPrompt).toContain(
       '素材、読者の説明、または文体ガイドで指定された長さに従い',
     );
-    expect(articleRequest?.userPrompt).toContain(
-      '展示会読者（本文は350字以内）',
-    );
+    const readerDescription = articleRequest?.userPrompt
+      .split('デリバリーチャネル\n')[1]
+      .split('\n\n')[0]
+      .split('\n読者: ')[1];
+    expect(readerDescription).toEqual('展示会読者（本文は350字以内）');
     const savedRevision = await context.dependencies.database
       .prepare('SELECT title,body FROM revisions WHERE article_id=?')
       .bind(context.articleId)
@@ -430,7 +446,7 @@ describe('REST contract on a real D1 application', () => {
   it('asks the writer to follow the delivery channel reviewers', async () => {
     const context = await scratchArticle(channelPreparation);
     const articleRequest = context.languageModel.requests.find(
-      (request) => request.schemaName === 'compositionDraft',
+      (request) => request.schemaName === 'article',
     );
 
     expect(articleRequest).toBeDefined();
