@@ -670,21 +670,20 @@ export const compositionFromStages = (
   const ranked = rankSubjects(plan, votes);
   if (!best || !draft || ranked.length === 0) return null;
   const finish = outputs.finish as FinishOutput | undefined;
-  const chosen = ranked.find((item) => item.subject === draft.subject) ?? {
-    voters: 0,
-    points: 0,
-  };
+  const top = ranked[0];
+  if (!top) return null;
+  const chosen = ranked.find((item) => item.subject === draft.subject) ?? top;
   const tally = `7人の読者のうち${chosen.voters}人が選び、合計${chosen.points}点`;
-  const isTopRanked = ranked[0]?.subject === draft.subject;
+  const isTopRanked = chosen === top;
   return {
     subjectCandidates: ranked.map((item, index) => ({
       rank: index + 1,
       subject: item.subject,
       impression: item.impression,
     })),
-    selectedSubject: draft.subject,
+    selectedSubject: chosen.subject,
     finishedSubject:
-      finish && finish.title !== draft.subject ? finish.title : null,
+      finish && finish.title !== chosen.subject ? finish.title : null,
     selectionReason: isTopRanked
       ? tally
       : `${tally}。下書き${draftStages.length}本の通し読みで、この件名の下書きが選ばれた。`,
@@ -708,6 +707,7 @@ export const draftWithInputSubject = (
     readerIndex,
     output: requireStageOutput(outputs, stage) as VoteOutput,
   }));
-  const subject = rankSubjects(plan, votes)[0]?.subject ?? '';
-  return { ...(output as DraftOutput), subject };
+  const top = rankSubjects(plan, votes)[0];
+  if (!top) throw new Error('the votes ranked no subject');
+  return { ...(output as DraftOutput), subject: top.subject };
 };

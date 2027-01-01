@@ -352,6 +352,18 @@ describe('compositionFromStages subject selection', () => {
     expect(result?.subjectCandidates[0]?.subject).toBe('subject A');
   });
 
+  it('marks the top subject and shows the finished title for a revision whose stored draft subject matches no candidate', () => {
+    const result = compositionFromStages({
+      ...base,
+      read: readingFor(1),
+      draft1: draft('a subject the candidates never had'),
+      finish: { title: 'finished title', body: 'body' },
+    });
+    expect(result?.selectedSubject).toBe('subject A');
+    expect(result?.selectionReason).toBe(tallyOf('subject A'));
+    expect(result?.finishedSubject).toBe('finished title');
+  });
+
   it('leaves the finished subject empty when finishing kept the drafted subject', () => {
     const result = compositionFromStages({
       ...base,
@@ -415,6 +427,12 @@ describe('vote and stage guards', () => {
   ])('rejects $name', ({ vote, rank }) => {
     const rankFn = rank === 'subjects' ? rankSubjects : rankLearnings;
     expect(() => rankFn(plan, [vote])).toThrow();
+  });
+
+  it('throws when the votes for the draft subject are missing', () => {
+    expect(() =>
+      draftWithInputSubject({ subject: 'x', body: 'b' }, { plan }),
+    ).toThrow();
   });
 
   it('saves the draft under the subject the code chose, whatever the model wrote', () => {
