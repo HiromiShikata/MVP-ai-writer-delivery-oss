@@ -153,6 +153,58 @@ function withStatementLog(database: D1Database, log: string[]): D1Database {
   });
 }
 
+// Stage outputs for a first revision that has one draft, chosen as is.
+function compositionOutputsFor(body: string, title: string) {
+  const vote = {
+    subjects: [{ number: 1, impression: '試験' }],
+    learnings: [{ number: 1 }],
+  };
+  return {
+    compositionPlan: {
+      subjectIdeas: [title],
+      learnings: ['試験'],
+      readers: Array.from({ length: 7 }, (_, index) => `試験読者${index + 1}`),
+      top: [
+        {
+          subject: title,
+          opening: '試験',
+          strangeLine: '試験',
+          lineBeforeStrangeLine: '試験',
+          takeaway: '試験',
+        },
+      ],
+    },
+    compositionVote: vote,
+    compositionDraft: { subject: title, body },
+    compositionReading: {
+      readings: [
+        {
+          draft: 1,
+          stoppedAt: null,
+          likedLines: [],
+          unneededLines: [],
+          snagPhrases: [],
+          takeaway: '試験',
+          interestScore: 5,
+          learningScore: 5,
+        },
+      ],
+      bestDraft: 1,
+      improvements: [],
+    },
+    compositionFinish: { title, body },
+    compositionGrounding: {
+      lines: body.split('\n').map((text, index) => ({
+        lineNumber: index + 1,
+        text,
+        sourceType: 'none',
+        sourceId: null,
+        quote: '',
+      })),
+    },
+  };
+}
+
 export async function createTestingApp(
   options: {
     reviewSeverities?: number[] | number[][];
@@ -203,7 +255,12 @@ export async function createTestingApp(
           })),
         },
       ];
+  const compositionOutputs = compositionOutputsFor(
+    '一行目\n二行目',
+    'Example Event 2026',
+  );
   const languageModel = new FakeLanguageModel({
+    ...compositionOutputs,
     styleGuide: { items: [] },
     seriesPlan: { episodes: [{ sequence: 1, aim: '展示会の価値を伝える' }] },
     article: {

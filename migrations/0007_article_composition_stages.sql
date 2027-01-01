@@ -1,0 +1,1 @@
+CREATE TABLE composition_stages (article_id TEXT NOT NULL, revision_number INTEGER NOT NULL, stage TEXT NOT NULL, output TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (article_id, revision_number, stage));

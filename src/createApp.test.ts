@@ -357,25 +357,66 @@ describe('REST contract on a real D1 application', () => {
       context.languageModel.requests.map(
         (request) => (request as { schemaName: string }).schemaName,
       ),
-    ).toEqual(expect.arrayContaining(['seriesPlan', 'article', 'review']));
+    ).toEqual(expect.arrayContaining(['seriesPlan', 'compositionDraft', 'review']));
+  });
+
+  it('writes the first revision in staged order, saves each stage once, and exposes the composition', async () => {
+    const context = await scratchArticle(planPreparation);
+    const schemaNames = () =>
+      context.languageModel.requests.map(
+        (request) => (request as { schemaName: string }).schemaName,
+      );
+    expect(schemaNames()).toEqual([
+      'seriesPlan',
+      'compositionPlan',
+      ...Array.from({ length: 7 }, () => 'compositionVote'),
+      ...Array.from({ length: 3 }, () => 'compositionDraft'),
+      'compositionReading',
+      'compositionFinish',
+      'compositionGrounding',
+      'review',
+    ]);
+    const stages = await context.dependencies.database
+      .prepare('SELECT COUNT(*) AS count FROM composition_stages WHERE article_id=?')
+      .bind(context.articleId)
+      .first<{ count: number }>();
+    expect(stages?.count).toBe(14);
+    const detail = await context.app.request(
+      `/api/tenants/example-corp/articles/${context.articleId}`,
+      { headers: { Cookie: context.cookie } },
+    );
+    const body = await detail.json();
+    expect(body.revisions[0].composition).toEqual(
+      expect.objectContaining({
+        selectedSubject: 'Example Event 2026',
+        subjectCandidates: [
+          expect.objectContaining({ rank: 1, subject: 'Example Event 2026' }),
+        ],
+      }),
+    );
+  });
+
+  it('does not call a saved stage again on a later scheduler pass', async () => {
+    const context = await scratchArticle(planPreparation);
+    const before = context.languageModel.requests.length;
+    await runScheduledTasks(context.dependencies);
+    expect(context.languageModel.requests.length).toBe(before);
   });
 
   it('asks the writer to follow source, reader, or style-guide body length', async () => {
     const context = await scratchArticle(readerPreparation);
 
     const articleRequest = context.languageModel.requests.find(
-      (request) => request.schemaName === 'article',
+      (request) => request.schemaName === 'compositionDraft',
     );
     expect(articleRequest).toBeDefined();
     expect(articleRequest?.systemPrompt).not.toMatch(/800|1500/);
     expect(articleRequest?.systemPrompt).toContain(
       '素材、読者の説明、または文体ガイドで指定された長さに従い',
     );
-    const readerDescription = articleRequest?.userPrompt
-      .split('デリバリーチャネル\n')[1]
-      .split('\n\n')[0]
-      .split('\n読者: ')[1];
-    expect(readerDescription).toEqual('展示会読者（本文は350字以内）');
+    expect(articleRequest?.userPrompt).toContain(
+      '展示会読者（本文は350字以内）',
+    );
     const savedRevision = await context.dependencies.database
       .prepare('SELECT title,body FROM revisions WHERE article_id=?')
       .bind(context.articleId)
@@ -389,7 +430,7 @@ describe('REST contract on a real D1 application', () => {
   it('asks the writer to follow the delivery channel reviewers', async () => {
     const context = await scratchArticle(channelPreparation);
     const articleRequest = context.languageModel.requests.find(
-      (request) => request.schemaName === 'article',
+      (request) => request.schemaName === 'compositionDraft',
     );
 
     expect(articleRequest).toBeDefined();

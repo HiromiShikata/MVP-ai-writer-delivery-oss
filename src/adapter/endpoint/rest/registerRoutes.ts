@@ -4,6 +4,7 @@ import type { Clock } from '../../../domain/usecase/adapter-interface/Clock';
 import { decideDeliveryCancel } from '../../../domain/usecase/DeliveryCancel';
 import type { DeliveryStatus } from '../../../domain/entity/Delivery';
 import { planUserCsvImport } from '../../../domain/usecase/planUserCsvImport';
+import { compositionFromStages } from '../../../domain/usecase/ArticleComposition';
 import { planDeliveryChannelCsvImport } from '../../../domain/usecase/planDeliveryChannelCsvImport';
 import {
   hash,
@@ -2205,7 +2206,12 @@ export function registerRestRoutes(
         article.series_id,
         guard.tenant.id,
       ),
-      revisions: revisions.map(revisionDto),
+      revisions: await Promise.all(
+        revisions.map(async (revision) => ({
+          ...revisionDto(revision),
+          composition: await revisionComposition(revision),
+        })),
+      ),
       reviews: reviews.map(reviewDto),
       deliveries: deliveries
         .filter((delivery) =>
@@ -2803,6 +2809,20 @@ export function registerRestRoutes(
       writerName: row.writerName ?? row.writer_name,
       channelName: row.channelName ?? row.channel_names,
     };
+  }
+  async function revisionComposition(revision: Record<string, unknown>) {
+    const stages = await list(
+      db,
+      'SELECT stage,output FROM composition_stages WHERE article_id=? AND revision_number=?',
+      revision.article_id,
+      revision.number,
+    );
+    if (stages.length === 0) return null;
+    return compositionFromStages(
+      Object.fromEntries(
+        stages.map((stage) => [String(stage.stage), JSON.parse(String(stage.output))]),
+      ),
+    );
   }
   async function revisionSettingsList(articleId: unknown) {
     const settings = await list(

@@ -1,5 +1,8 @@
 import type { Clock } from '../domain/usecase/adapter-interface/Clock';
-import type { LanguageModel } from '../domain/usecase/adapter-interface/LanguageModel';
+import type {
+  LanguageModel,
+  LanguageSchemaName,
+} from '../domain/usecase/adapter-interface/LanguageModel';
 import type { MailSender } from '../domain/usecase/adapter-interface/MailSender';
 
 export class FakeClock implements Clock {
@@ -30,18 +33,14 @@ export class FakeLanguageModel implements LanguageModel {
   readonly requests: Array<Parameters<LanguageModel['complete']>[0]> = [];
   constructor(
     private readonly outputs: Partial<
-      Record<
-        'styleGuide' | 'seriesPlan' | 'article' | 'review',
-        unknown | unknown[]
-      >
+      Record<LanguageSchemaName, unknown | unknown[]>
     > = {},
   ) {}
   async complete(
     request: Parameters<LanguageModel['complete']>[0],
   ): Promise<Awaited<ReturnType<LanguageModel['complete']>>> {
     this.requests.push(request);
-    const schemaName = request.schemaName as
-      'styleGuide' | 'seriesPlan' | 'article' | 'review';
+    const schemaName = request.schemaName;
     const configured = this.outputs[schemaName];
     const requestCount = this.requests.filter(
       (item) => (item as { schemaName: string }).schemaName === schemaName,

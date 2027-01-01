@@ -3,6 +3,28 @@ import { notifyOperatorError } from './domain/usecase/notifyOperatorError';
 import { deliveryLateCutoff } from './domain/entity/Delivery';
 import { recordOperatorErrorReport } from './recordOperatorErrorReport';
 import {
+  compositionSchemas,
+  compositionStageEffort,
+  compositionSystemPrompts,
+  compositionUserPrompts,
+  draftVariations,
+  draftStages,
+  nextCompositionStages,
+  rankLearnings,
+  rankSubjects,
+  reconcileLineEvidences,
+  voteStages,
+  type CompositionContext,
+  type CompositionStage,
+  type DraftOutput,
+  type FinishOutput,
+  type GroundingOutput,
+  type PlanOutput,
+  type ReadingOutput,
+  type VoteOutput,
+  type VoteRecord,
+} from './domain/usecase/ArticleComposition';
+import {
   composeArticleUserPrompt,
   composeReviewUserPrompt,
   composeRevisionUserPrompt,
@@ -466,13 +488,30 @@ async function createArticleRevision(
     body: string;
     lineEvidences: unknown[];
   };
+  await saveRevision(
+    dependencies,
+    article,
+    context,
+    Number(revision?.number ?? 0) + 1,
+    output,
+  );
+  await recordUsage(dependencies, series.tenant_id, 'article', response);
+}
+type SeriesContext = Awaited<ReturnType<typeof seriesContext>>;
+async function saveRevision(
+  dependencies: AppDependencies,
+  article: DatabaseRow,
+  context: SeriesContext,
+  revisionNumber: number,
+  output: { title: string; body: string; lineEvidences: unknown[] },
+): Promise<void> {
   const revisionId = newId();
   await dependencies.database
     .prepare('INSERT INTO revisions VALUES (?,?,?,?,?,?,?,?,?)')
     .bind(
       revisionId,
       article.id,
-      Number(revision?.number ?? 0) + 1,
+      revisionNumber,
       output.title,
       output.body,
       JSON.stringify(output.lineEvidences),
@@ -496,7 +535,152 @@ async function createArticleRevision(
       JSON.stringify(context.channels),
     )
     .run();
-  await recordUsage(dependencies, series.tenant_id, 'article', response);
+}
+const compositionPrompt = (
+  stage: CompositionStage,
+  context: CompositionContext,
+  outputs: Partial<Record<CompositionStage, unknown>>,
+): string => {
+  const saved = <T>(name: CompositionStage): T => {
+    const value = outputs[name];
+    if (value === undefined)
+      throw new Error(`composition stage ${name} has no saved output`);
+    return value as T;
+  };
+  if (stage === 'plan') return compositionUserPrompts.plan(context);
+  if (stage.startsWith('vote'))
+    return compositionUserPrompts.vote({
+      readerProfile: saved<PlanOutput>('plan').readers[
+        voteStages.indexOf(stage as (typeof voteStages)[number])
+      ] ?? '',
+      plan: saved<PlanOutput>('plan'),
+      readerIndex: voteStages.indexOf(stage as (typeof voteStages)[number]),
+    });
+  if (stage.startsWith('draft')) {
+    const plan = saved<PlanOutput>('plan');
+    const votes = compositionVotes(outputs);
+    const subject = rankSubjects(plan, votes)[0];
+    const learning = rankLearnings(plan, votes)[0];
+    if (!subject || !learning)
+      throw new Error('the votes chose no subject or no learning');
+    return compositionUserPrompts.draft({
+      context,
+      plan,
+      subject: subject.subject,
+      learning: learning.learning,
+      variation: draftVariations[draftStages.indexOf(stage as (typeof draftStages)[number])] ?? '',
+    });
+  }
+  if (stage === 'read')
+    return compositionUserPrompts.read({
+      audienceDescription: context.audienceDescription,
+      drafts: draftStages.map((name) => saved<DraftOutput>(name)),
+    });
+  if (stage === 'finish') {
+    const reading = saved<ReadingOutput>('read');
+    const chosen = draftStages[reading.bestDraft - 1];
+    if (!chosen)
+      throw new Error(`bestDraft ${reading.bestDraft} is not a draft`);
+    const plan = saved<PlanOutput>('plan');
+    const votes = compositionVotes(outputs);
+    const learning = rankLearnings(plan, votes)[0];
+    if (!learning) throw new Error('the votes chose no learning');
+    return compositionUserPrompts.finish({
+      context,
+      draft: saved<DraftOutput>(chosen),
+      reading,
+      learning: learning.learning,
+    });
+  }
+  return compositionUserPrompts.grounding({
+    context,
+    finish: saved<FinishOutput>('finish'),
+  });
+};
+const compositionVotes = (
+  outputs: Partial<Record<CompositionStage, unknown>>,
+): VoteRecord[] =>
+  voteStages.map((stage, readerIndex) => {
+    const output = outputs[stage];
+    if (output === undefined)
+      throw new Error(`composition stage ${stage} has no saved output`);
+    return { readerIndex, output: output as VoteOutput };
+  });
+async function processFirstRevisionStage(
+  dependencies: AppDependencies,
+  series: DatabaseRow,
+  article: DatabaseRow,
+): Promise<boolean> {
+  const stored = await rows(
+    dependencies.database,
+    'SELECT stage,output FROM composition_stages WHERE article_id=? AND revision_number=1',
+    article.id,
+  );
+  const outputs: Partial<Record<CompositionStage, unknown>> = {};
+  for (const item of stored)
+    outputs[String(item.stage) as CompositionStage] = JSON.parse(
+      String(item.output),
+    );
+  // The stages of one group run concurrently; each saves its own result.
+  const stages = nextCompositionStages(
+    new Set(stored.map((item) => String(item.stage))),
+  );
+  const context = await seriesContext(dependencies, series);
+  if (stages.length === 0) {
+    const finish = outputs.finish as FinishOutput;
+    const grounding = outputs.grounding as GroundingOutput;
+    await saveRevision(dependencies, article, context, 1, {
+      title: finish.title,
+      body: finish.body,
+      lineEvidences: reconcileLineEvidences(finish.body, grounding.lines),
+    });
+    return true;
+  }
+  const promptContext: CompositionContext = {
+    seriesTitle: String(series.title),
+    purpose: String(series.purpose),
+    episodeAim: String(article.aim),
+    writerPersona: String(context.writer.persona),
+    reviewers: context.reviewers,
+    audienceDescription: context.channels
+      .map((channel) => `${channel.name}: ${channel.readerDescription}`)
+      .join('\n'),
+    styleGuide: context.styleGuide,
+    referenceArticles: context.references,
+    sourceMaterials: context.materials,
+  };
+  const results = await Promise.all(
+    stages.map((stage) =>
+      executeJob(
+        dependencies,
+        `composition:${article.id}:1:${stage}`,
+        'composition',
+        String(article.id),
+        async () => {
+          const spec = compositionSchemas[stage];
+          const response = await dependencies.languageModel.complete({
+            schemaName: spec.schemaName,
+            systemPrompt: compositionSystemPrompts[stage],
+            userPrompt: compositionPrompt(stage, promptContext, outputs),
+            jsonSchema: spec.jsonSchema,
+            reasoningEffort: compositionStageEffort[stage],
+          });
+          await dependencies.database
+            .prepare('INSERT INTO composition_stages VALUES (?,?,?,?,?)')
+            .bind(
+              article.id,
+              1,
+              stage,
+              JSON.stringify(response.output),
+              dependencies.clock.now().toISOString(),
+            )
+            .run();
+          await recordUsage(dependencies, series.tenant_id, 'article', response);
+        },
+      ),
+    ),
+  );
+  return results.some((result) => result.consumed);
 }
 async function processArticleWriteOrRevision(
   dependencies: AppDependencies,
@@ -523,18 +707,28 @@ async function processArticleWriteOrRevision(
         (comment) => comment.severity >= 4,
       ),
     );
-    if (!revision || (severe && Number(revision.number) < 3)) {
+    if (!revision) {
       const series = await row(
         dependencies.database,
         'SELECT * FROM series WHERE id=?',
         article.series_id,
       );
       if (!series) continue;
-      const jobType = revision ? 'revision' : 'article';
+      if (await processFirstRevisionStage(dependencies, series, article))
+        return true;
+      continue;
+    }
+    if (severe && Number(revision.number) < 3) {
+      const series = await row(
+        dependencies.database,
+        'SELECT * FROM series WHERE id=?',
+        article.series_id,
+      );
+      if (!series) continue;
       const result = await executeJob(
         dependencies,
-        `${jobType}:${article.id}:${Number(revision?.number ?? 0) + 1}`,
-        jobType,
+        `revision:${article.id}:${Number(revision.number) + 1}`,
+        'revision',
         String(article.id),
         () =>
           createArticleRevision(

@@ -22,7 +22,7 @@ export class OpenAiLanguageModel implements LanguageModel {
           { role: 'system', content: request.systemPrompt },
           { role: 'user', content: request.userPrompt },
         ],
-        reasoning: { effort: 'low' },
+        reasoning: { effort: request.reasoningEffort ?? 'low' },
         text: {
           format: {
             type: 'json_schema',
