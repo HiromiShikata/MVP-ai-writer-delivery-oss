@@ -636,6 +636,7 @@ export type RevisionComposition = {
     impression: string;
   }>;
   selectedSubject: string;
+  finishedSubject: string | null;
   selectionReason: string;
   readerFeedback: {
     stoppedAt: string | null;
@@ -660,17 +661,31 @@ export const compositionFromStages = (
   const best = reading.readings.find(
     (item) => item.draft === reading.bestDraft,
   );
+  const draftStage = draftStages[reading.bestDraft - 1];
+  const draft = draftStage
+    ? (outputs[draftStage] as DraftOutput | undefined)
+    : undefined;
   const ranked = rankSubjects(plan, votes);
-  const top = ranked[0];
-  if (!best || !top) return null;
+  if (!best || !draft || ranked.length === 0) return null;
+  const finish = outputs.finish as FinishOutput | undefined;
+  const chosen = ranked.find((item) => item.subject === draft.subject) ?? {
+    voters: 0,
+    points: 0,
+  };
+  const tally = `7人の読者のうち${chosen.voters}人が選び、合計${chosen.points}点`;
+  const isTopRanked = ranked[0]?.subject === draft.subject;
   return {
     subjectCandidates: ranked.map((item, index) => ({
       rank: index + 1,
       subject: item.subject,
       impression: item.impression,
     })),
-    selectedSubject: top.subject,
-    selectionReason: `7人の読者のうち${top.voters}人が選び、合計${top.points}点`,
+    selectedSubject: draft.subject,
+    finishedSubject:
+      finish && finish.title !== draft.subject ? finish.title : null,
+    selectionReason: isTopRanked
+      ? tally
+      : `${tally}。下書き${draftStages.length}本の通し読みで、この件名の下書きが選ばれた。`,
     readerFeedback: {
       stoppedAt: best.stoppedAt,
       likedLines: best.likedLines,

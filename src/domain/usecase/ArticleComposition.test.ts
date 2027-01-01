@@ -237,14 +237,20 @@ describe('compositionFromStages', () => {
     },
     {
       name: 'maps the ranked subjects, the reason and the best draft reading',
-      outputs: { plan, ...votes, read: reading },
+      outputs: {
+        plan,
+        ...votes,
+        read: reading,
+        draft2: { subject: 'subject B', body: 'body' },
+      },
       expected: {
         subjectCandidates: expect.arrayContaining([
           expect.objectContaining({ rank: 1, impression: 'first impression' }),
         ]),
-        selectedSubject: expect.any(String),
+        selectedSubject: 'subject B',
+        finishedSubject: null,
         selectionReason: expect.stringMatching(
-          /^7人の読者のうち\d+人が選び、合計\d+点$/,
+          /^7人の読者のうち\d+人が選び、合計\d+点。下書き3本の通し読みで、この件名の下書きが選ばれた。$/,
         ),
         readerFeedback: {
           stoppedAt: 'stop',
@@ -258,6 +264,110 @@ describe('compositionFromStages', () => {
     },
   ])('$name', ({ outputs, expected }) => {
     expect(compositionFromStages(outputs)).toEqual(expected);
+  });
+});
+
+describe('compositionFromStages subject selection', () => {
+  const allReaders = [
+    'vote1',
+    'vote2',
+    'vote3',
+    'vote4',
+    'vote5',
+    'vote6',
+    'vote7',
+  ];
+  const both = {
+    subjects: [
+      { number: 1, impression: 'A first' },
+      { number: 2, impression: 'B second' },
+    ],
+    learnings: [{ number: 1 }],
+  };
+  const votes = Object.fromEntries(allReaders.map((stage) => [stage, both]));
+  const readingFor = (bestDraft: number) => ({
+    readings: [1, 2, 3].map((draft) => ({
+      draft,
+      stoppedAt: null,
+      likedLines: [],
+      unneededLines: [],
+      snagPhrases: [],
+      takeaway: 't',
+      interestScore: 1,
+      learningScore: 1,
+    })),
+    bestDraft,
+    improvements: [],
+  });
+  const draft = (subject: string) => ({ subject, body: 'body' });
+  const base = { plan, ...votes };
+  const voteRecords = allReaders.map((stage, readerIndex) => ({
+    readerIndex,
+    output: both,
+  }));
+  const tallyOf = (subject: string) => {
+    const item = rankSubjects(plan, voteRecords).find(
+      (ranked) => ranked.subject === subject,
+    );
+    return `7人の読者のうち${item?.voters}人が選び、合計${item?.points}点`;
+  };
+  const topSubject = rankSubjects(plan, voteRecords)[0]?.subject;
+
+  it('marks the subject of the drafted piece when it is not the top vote', () => {
+    const result = compositionFromStages({
+      ...base,
+      read: readingFor(2),
+      draft2: draft('subject B'),
+    });
+    expect(result?.selectedSubject).toBe('subject B');
+    expect(result?.finishedSubject).toBeNull();
+    expect(topSubject).toBe('subject A');
+    expect(result?.selectionReason).toBe(
+      `${tallyOf('subject B')}。下書き3本の通し読みで、この件名の下書きが選ばれた。`,
+    );
+  });
+
+  it('keeps the top-voted subject and a reason without the extra sentence when the drafted piece is the top', () => {
+    const result = compositionFromStages({
+      ...base,
+      read: readingFor(1),
+      draft1: draft('subject A'),
+    });
+    expect(result?.selectedSubject).toBe('subject A');
+    expect(topSubject).toBe('subject A');
+    expect(result?.selectionReason).toBe(tallyOf('subject A'));
+  });
+
+  it('shows the finished title when finishing changed the drafted subject', () => {
+    const result = compositionFromStages({
+      ...base,
+      read: readingFor(1),
+      draft1: draft('subject A'),
+      finish: { title: 'finished title', body: 'body' },
+    });
+    expect(result?.selectedSubject).toBe('subject A');
+    expect(result?.finishedSubject).toBe('finished title');
+    expect(result?.subjectCandidates[0]?.subject).toBe('subject A');
+  });
+
+  it('leaves the finished subject empty when finishing kept the drafted subject', () => {
+    const result = compositionFromStages({
+      ...base,
+      read: readingFor(1),
+      draft1: draft('subject A'),
+      finish: { title: 'subject A', body: 'body' },
+    });
+    expect(result?.finishedSubject).toBeNull();
+  });
+
+  it('returns null when the drafted piece the reading chose is not saved', () => {
+    expect(
+      compositionFromStages({
+        ...base,
+        read: readingFor(3),
+        draft1: draft('subject A'),
+      }),
+    ).toBeNull();
   });
 });
 

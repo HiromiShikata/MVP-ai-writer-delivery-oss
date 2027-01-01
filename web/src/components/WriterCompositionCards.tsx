@@ -18,6 +18,7 @@ export type WriterCompositionReaderFeedback = {
 export type WriterComposition = {
   subjectCandidates: WriterCompositionSubjectCandidate[];
   selectedSubject: string;
+  finishedSubject?: string | null;
   selectionReason: string;
   readerFeedback: WriterCompositionReaderFeedback;
 };
@@ -30,11 +31,13 @@ const mutedTextColor = '#555';
 export function WriterSubjectCard({
   subjectCandidates,
   selectedSubject,
+  finishedSubject = null,
   selectionReason,
   revisionNumber,
 }: {
   subjectCandidates: WriterCompositionSubjectCandidate[];
   selectedSubject: string;
+  finishedSubject?: string | null;
   selectionReason: string;
   revisionNumber: number;
 }): JSX.Element {
@@ -81,6 +84,14 @@ export function WriterSubjectCard({
         >
           {selectionReason}
         </p>
+        {finishedSubject !== null && (
+          <p
+            className="writer-finished-subject"
+            style={{ textAlign: 'left', ...wrapAnywhere }}
+          >
+            仕上げた後の件名: {finishedSubject}
+          </p>
+        )}
         <ol className="writer-subject-list" style={{ paddingLeft: '1.5rem' }}>
           {initialCandidates.map(renderCandidate)}
         </ol>

@@ -62,6 +62,48 @@ describe('WriterSubjectCard', () => {
     expect(container.querySelector('details')).toBeNull();
   });
 
+  it('marks the drafted subject when it is not the first candidate', () => {
+    const { container } = render(
+      <WriterSubjectCard
+        subjectCandidates={candidates(3)}
+        selectedSubject="件名 3"
+        selectionReason="理由"
+        revisionNumber={2}
+      />,
+    );
+    const selected = container.querySelector('.writer-subject-selected');
+    expect(selected?.textContent).toContain('件名 3');
+    expect(container.querySelector('li[value="1"]')?.className).not.toContain(
+      'writer-subject-selected',
+    );
+  });
+
+  it('shows the finished subject when finishing changed the drafted subject', () => {
+    render(
+      <WriterSubjectCard
+        subjectCandidates={candidates(3)}
+        selectedSubject="件名 2"
+        finishedSubject="仕上げた件名"
+        selectionReason="理由"
+        revisionNumber={1}
+      />,
+    );
+    expect(screen.getByText('仕上げた後の件名: 仕上げた件名')).toBeTruthy();
+  });
+
+  it('hides the finished subject line when finishing kept the drafted subject', () => {
+    const { container } = render(
+      <WriterSubjectCard
+        subjectCandidates={candidates(3)}
+        selectedSubject="件名 2"
+        finishedSubject={null}
+        selectionReason="理由"
+        revisionNumber={1}
+      />,
+    );
+    expect(container.querySelector('.writer-finished-subject')).toBeNull();
+  });
+
   it('keeps a long subject inside the card without horizontal overflow', () => {
     const long = 'あ'.repeat(200);
     const { container } = render(

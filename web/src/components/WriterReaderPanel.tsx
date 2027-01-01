@@ -70,6 +70,7 @@ export function WriterReaderPanel({
         <WriterSubjectCard
           subjectCandidates={composition.subjectCandidates}
           selectedSubject={composition.selectedSubject}
+          finishedSubject={composition.finishedSubject ?? null}
           selectionReason={composition.selectionReason}
           revisionNumber={compositionRevisionNumber}
         />
