@@ -37,6 +37,11 @@ export function WriterReaderPanel({
   isCurrentSettings?: boolean;
   composition?: WriterComposition | null;
 }): JSX.Element {
+  const styleGuideHasQuote =
+    styleGuide?.items.some((item) => item.quote.trim() !== '') ?? false;
+  const styleGuideHeaders = styleGuideHasQuote
+    ? ['項目', '方針', '本文の引用']
+    : ['項目', '方針'];
   return (
     <>
       {isCurrentSettings && <p>今の設定（この版の設定は保存されていません）</p>}
@@ -76,12 +81,12 @@ export function WriterReaderPanel({
               <h3>版 {styleGuide.version}</h3>
               <Table
                 className="style-guide-table"
-                headers={['項目', '方針', '本文の引用']}
-                rows={styleGuide.items.map((item) => [
-                  item.aspect,
-                  item.policy,
-                  item.quote,
-                ])}
+                headers={styleGuideHeaders}
+                rows={styleGuide.items.map((item) =>
+                  styleGuideHasQuote
+                    ? [item.aspect, item.policy, item.quote]
+                    : [item.aspect, item.policy],
+                )}
               />
             </>
           ) : (

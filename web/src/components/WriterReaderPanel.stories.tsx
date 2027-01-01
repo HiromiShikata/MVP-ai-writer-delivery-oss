@@ -83,6 +83,23 @@ export const WithComposition: Story = {
   },
 };
 
+export const WithoutQuotes: Story = {
+  args: {
+    styleGuide: {
+      version: 2,
+      status: 'confirmed',
+      items: [
+        {
+          aspect: '文体1',
+          policy: '差出人は社員で、書き手は人間です。',
+          quote: '',
+        },
+        { aspect: '文体2', policy: '冒頭は次の3文に固定します。', quote: '' },
+      ],
+    },
+  },
+};
+
 export const WithoutStyleGuide: Story = {
   args: { styleGuide: null, channels: [] },
 };

@@ -90,3 +90,51 @@ describe('WriterReaderPanel', () => {
     expect(container.querySelectorAll('.ui-card')).toHaveLength(3);
   });
 });
+
+describe('WriterReaderPanel style guide quote column', () => {
+  it('omits the 本文の引用 column when no item has a quote', () => {
+    const { container } = render(
+      <WriterReaderPanel
+        tenantSlug="example-corp"
+        writer={writer}
+        styleGuide={{
+          version: 1,
+          status: 'confirmed',
+          items: [{ aspect: '文体1', policy: '敬体で書く', quote: '' }],
+        }}
+        channels={[]}
+      />,
+    );
+    const headers = Array.from(container.querySelectorAll('thead th')).map(
+      (th) => th.textContent,
+    );
+    expect(headers).toEqual(['項目', '方針']);
+    expect(container.querySelectorAll('tbody tr td').length).toBe(2);
+  });
+
+  it('keeps the 本文の引用 column when at least one item has a quote', () => {
+    const { container } = render(
+      <WriterReaderPanel
+        tenantSlug="example-corp"
+        writer={writer}
+        styleGuide={{
+          version: 1,
+          status: 'confirmed',
+          items: [
+            { aspect: '文体1', policy: '敬体で書く', quote: '' },
+            {
+              aspect: '文体2',
+              policy: '短く書く',
+              quote: '展示会を取材しました。',
+            },
+          ],
+        }}
+        channels={[]}
+      />,
+    );
+    const headers = Array.from(container.querySelectorAll('thead th')).map(
+      (th) => th.textContent,
+    );
+    expect(headers).toEqual(['項目', '方針', '本文の引用']);
+  });
+});

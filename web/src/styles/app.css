@@ -629,3 +629,13 @@ button {
     padding: 24px 20px;
   }
 }
+
+.writer-reader-style-guide .style-guide-table th:first-child,
+.writer-reader-style-guide .style-guide-table td:first-child {
+  white-space: nowrap;
+}
+.writer-reader-style-guide .style-guide-table td,
+.writer-reader-style-guide .style-guide-table th {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

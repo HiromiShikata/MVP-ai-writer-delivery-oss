@@ -50,6 +50,13 @@ describe('WriterSubjectCard', () => {
     expect(selected?.textContent).toContain('件名 2');
     expect(selected?.textContent).toContain('選んだ件名');
     expect(screen.getByText('読者に合うため')).toBeTruthy();
+    expect(screen.queryByText(/選んだ件名: /)).toBeNull();
+    expect(selected?.querySelector('.badge')).toHaveStyle({
+      marginLeft: '8px',
+    });
+    expect(selected?.querySelector('.badge')).toHaveStyle({
+      whiteSpace: 'nowrap',
+    });
     expect(container.querySelector('details')).toBeNull();
   });
 
@@ -64,6 +71,22 @@ describe('WriterSubjectCard', () => {
     );
     const item = container.querySelector('.writer-subject-list > li');
     expect(item?.getAttribute('style')).toContain('overflow-wrap: anywhere');
+  });
+});
+
+describe('WriterSubjectCard item spacing', () => {
+  it('separates each item by 16px and shows the title at medium weight over a muted comment', () => {
+    const { container } = render(
+      <WriterSubjectCard
+        subjectCandidates={candidates(2)}
+        selectedSubject="件名 1"
+        selectionReason="理由"
+      />,
+    );
+    const item = container.querySelector('.writer-subject-list > li');
+    expect(item).toHaveStyle({ marginBottom: '16px' });
+    expect(item?.querySelector('span')).toHaveStyle({ fontWeight: '500' });
+    expect(item?.querySelector('div')).toHaveStyle({ color: '#555' });
   });
 });
 

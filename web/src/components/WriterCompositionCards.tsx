@@ -25,6 +25,7 @@ export type WriterComposition = {
 export const WRITER_SUBJECT_INITIAL_COUNT = 5;
 
 const wrapAnywhere = { overflowWrap: 'anywhere' } as const;
+const mutedTextColor = '#555';
 
 export function WriterSubjectCard({
   subjectCandidates,
@@ -49,11 +50,18 @@ export function WriterSubjectCard({
         key={`${candidate.rank}-${candidate.subject}`}
         value={candidate.rank}
         className={isSelected ? 'writer-subject-selected' : undefined}
-        style={{ textAlign: 'left', ...wrapAnywhere }}
+        style={{ textAlign: 'left', marginBottom: 16, ...wrapAnywhere }}
       >
-        <span>{candidate.subject}</span>
-        {isSelected && <strong className="badge">選んだ件名</strong>}
-        <div>{candidate.impression}</div>
+        <span style={{ fontWeight: 500 }}>{candidate.subject}</span>
+        {isSelected && (
+          <strong
+            className="badge"
+            style={{ marginLeft: 8, whiteSpace: 'nowrap' }}
+          >
+            選んだ件名
+          </strong>
+        )}
+        <div style={{ color: mutedTextColor }}>{candidate.impression}</div>
       </li>
     );
   };
@@ -63,9 +71,6 @@ export function WriterSubjectCard({
         <h2>件名の選び方</h2>
       </CardHeader>
       <CardContent>
-        <p style={{ textAlign: 'left', ...wrapAnywhere }}>
-          選んだ件名: {selectedSubject}
-        </p>
         <p
           style={{ textAlign: 'left', whiteSpace: 'pre-line', ...wrapAnywhere }}
         >
