@@ -13,7 +13,7 @@ export const permissionCodes = [
   'deliveryScheduling',
 ] as const;
 export const permissionCodeSchema = z.enum(permissionCodes);
-export const statusSchema = z.enum(['active', 'suspended']);
+export const statusSchema = z.enum(['active', 'suspended', 'unpaid']);
 export const errorResponseSchema = z.object({
   error: z.object({ code: z.string(), message: z.string() }),
 });

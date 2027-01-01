@@ -22,9 +22,18 @@ import { deliveryLateCutoff } from '../../../domain/entity/Delivery';
 import { D1LegalDocumentRepository } from '../../repository/D1LegalDocumentRepository';
 import { getCurrentLegalDocument } from '../../../domain/usecase/getCurrentLegalDocument';
 import { recordUserLegalConsent } from '../../../domain/usecase/recordUserLegalConsent';
+import { requestSignup } from '../../../domain/usecase/requestSignup';
+import { verifySignupRequest } from '../../../domain/usecase/verifySignupRequest';
+import { D1SignupRequestRepository } from '../../repository/D1SignupRequestRepository';
+import { webCryptoSha256Hex } from '../../crypto/WebCryptoSha256Hex';
 
 export type { AppDependencies } from '../../../appDependencies';
 const newId = () => crypto.randomUUID();
+const signupToken = () =>
+  btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -61,6 +70,18 @@ const parseBody = async (
 const isCredentialInput = (value: unknown): value is string | number =>
   typeof value === 'string' || typeof value === 'number';
 const nowIso = (clock: Clock) => clock.now().toISOString();
+const dailyLimitMessage = (retryAt: string | undefined, now: Date) => {
+  if (retryAt === undefined)
+    return '同じメールアドレスへの申込みは24時間に5回までです。しばらく空けてから再度お試しください';
+  const remainingMilliseconds = Math.max(
+    0,
+    Date.parse(retryAt) - now.getTime(),
+  );
+  const remainingMinutes = Math.floor(remainingMilliseconds / 60_000);
+  const hours = Math.floor(remainingMinutes / 60);
+  const minutes = remainingMinutes % 60;
+  return `同じメールアドレスへの申込みは24時間に5回までです。${hours}時間${minutes}分後に再度お試しください`;
+};
 const list = async (database: D1Database, sql: string, ...args: unknown[]) =>
   (
     await database
@@ -97,6 +118,7 @@ export function registerRestRoutes(
   const app = new Hono();
   const db = dependencies.database;
   const legalDocumentRepository = new D1LegalDocumentRepository(db);
+  const signupRequestRepository = new D1SignupRequestRepository(db);
   app.onError(async (error, context) => {
     if (error instanceof HTTPException) return error.getResponse();
     if (error instanceof AttemptLimitUnavailableError) {
@@ -144,6 +166,8 @@ export function registerRestRoutes(
     const path = context.req.path;
     const isLegalDocumentPath = path.startsWith('/api/legal-documents/');
     const isLegalConsentPath = path === '/api/legal-consents';
+    const isSignupPath =
+      path === '/api/signup-requests' || path === '/api/signup-verifications';
     const isPublicSettingsPath = path === '/api/public-settings';
     const isSessionPath =
       path === '/api/session' && dependencies.selfSignupEnabled;
@@ -151,6 +175,7 @@ export function registerRestRoutes(
       !dependencies.articleDeliveryEnabled &&
       !isLegalDocumentPath &&
       !isLegalConsentPath &&
+      !isSignupPath &&
       !isPublicSettingsPath &&
       !isSessionPath
     )
@@ -252,6 +277,82 @@ export function registerRestRoutes(
       return json({ missingKinds: result.missingKinds }, 409);
     return json({ consents: result.consents }, 201);
   });
+  app.post('/api/signup-requests', async (context) => {
+    if (!dependencies.selfSignupEnabled) return context.notFound();
+    const body = await parseBody(context.req.raw);
+    const result = await requestSignup(
+      {
+        signupRequestRepository,
+        legalDocumentRepository,
+        mailSender: dependencies.mailSender,
+        clock: dependencies.clock,
+        appBaseUrl: dependencies.appBaseUrl,
+        hashSecret: hash,
+        digestSignupToken: webCryptoSha256Hex,
+        createToken: signupToken,
+      },
+      {
+        body,
+        clientIp: context.req.header('CF-Connecting-IP') || 'unknown',
+      },
+    );
+    if (result.kind === 'invalid_request')
+      return error('invalid_request', '入力内容を確認してください', 400);
+    if (result.kind === 'legal_document_version_changed')
+      return error(
+        'legal_document_version_changed',
+        '法的文書が更新されました。画面を開き直してから申込みしてください',
+        409,
+      );
+    if (result.kind === 'rate_limited')
+      return error(
+        'signup_rate_limited',
+        result.reason === 'repeat_interval'
+          ? '同じメールアドレスへの申込みは10分ほど空けてから再度お試しください'
+          : result.reason === 'daily_limit'
+            ? dailyLimitMessage(
+                result.dailyLimitRetryAt,
+                dependencies.clock.now(),
+              )
+            : '短時間に申込みが多すぎます。1時間ほど空けて再度お試しください',
+        429,
+      );
+    return json({ accepted: true }, 202);
+  });
+  app.post('/api/signup-verifications', async (context) => {
+    if (!dependencies.selfSignupEnabled) return context.notFound();
+    const body = await parseBody(context.req.raw);
+    const result = await verifySignupRequest(
+      {
+        signupRequestRepository,
+        legalDocumentRepository,
+        clock: dependencies.clock,
+        createId: newId,
+        ownerPermissionCodes: permissionCodes,
+        digestSignupToken: webCryptoSha256Hex,
+      },
+      typeof body.token === 'string' ? body.token : '',
+    );
+    if (result.kind === 'invalid_token')
+      return error('invalidToken', 'トークンが無効です', 400);
+    if (result.kind === 'email_already_registered')
+      return error(
+        'email_already_registered',
+        'このメールアドレスは既に登録されています',
+        409,
+      );
+    if (result.kind === 'legal_document_version_changed')
+      return error(
+        'legal_document_version_changed',
+        '法的文書が更新されました。画面を開き直してから申込みしてください',
+        409,
+      );
+    return responseWithCookie(
+      { tenantSlug: result.tenantSlug },
+      201,
+      result.sessionToken,
+    );
+  });
   const isPrivateHostname = (hostname: string): boolean => {
     const normalized = hostname.toLowerCase().replace(/\.$/, '');
     if (
@@ -328,6 +429,14 @@ export function registerRestRoutes(
     const tenant = await tenantBySlug(slug);
     if (!tenant)
       return { response: error('notFound', 'テナントが見つかりません', 404) };
+    if (tenant.status === 'unpaid')
+      return {
+        response: error(
+          'tenant_unpaid',
+          'お支払いが完了していないため利用できません',
+          403,
+        ),
+      };
     if (tenant.status !== 'active')
       return { response: error('forbidden', 'テナントは停止中です', 403) };
     const tenantRoles = await rolesFor(String(user.id), String(tenant.id));

@@ -1,4 +1,4 @@
-export type TenantStatus = 'active' | 'suspended';
+export type TenantStatus = 'active' | 'suspended' | 'unpaid';
 
 export type Tenant = {
   id: string;

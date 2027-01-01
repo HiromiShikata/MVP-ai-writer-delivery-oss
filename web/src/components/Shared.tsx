@@ -1,5 +1,16 @@
 import type { ReactNode } from 'react';
+import { z } from 'zod';
+import { statusSchema } from '../../../src/shared/apiContract';
 import { Button, Card, CardContent, CardHeader, Badge } from './ui';
+type StatusBadgeStatus =
+  | z.infer<typeof statusSchema>
+  | 'approved'
+  | 'awaitingApproval'
+  | 'scheduled'
+  | 'sent'
+  | 'onHold'
+  | 'failed'
+  | 'canceled';
 export function PageHeader({
   title,
   actions,
@@ -49,19 +60,11 @@ export function ResponsiveTable({
 export function StatusBadge({
   status,
 }: {
-  status:
-    | 'active'
-    | 'suspended'
-    | 'approved'
-    | 'awaitingApproval'
-    | 'scheduled'
-    | 'sent'
-    | 'onHold'
-    | 'failed'
-    | 'canceled';
+  status: StatusBadgeStatus;
 }): JSX.Element {
-  const labels = {
+  const labels: Record<StatusBadgeStatus, string> = {
     active: '有効',
+    unpaid: '未払い',
     suspended: '停止中',
     approved: '承認済み',
     awaitingApproval: '承認待ち',
