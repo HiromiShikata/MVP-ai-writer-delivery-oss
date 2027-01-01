@@ -64,7 +64,6 @@ describe('rankSubjects and rankLearnings', () => {
       learnings: learnings.map((number) => ({ number })),
     },
   });
-  // With readerIndex 0 the display order is a fixed permutation; map display numbers to original indices.
   const indexOf = (readerIndex: number, count: number, displayNumber: number) =>
     displayOrder(count, readerIndex)[displayNumber - 1];
 

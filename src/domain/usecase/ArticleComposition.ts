@@ -28,7 +28,6 @@ export type CompositionStage =
   | 'finish'
   | 'grounding';
 
-// Groups run in order. The stages inside one group do not see each other and may run concurrently.
 export const compositionStageGroups: ReadonlyArray<
   ReadonlyArray<CompositionStage>
 > = [['plan'], voteStages, draftStages, ['read'], ['finish'], ['grounding']];
@@ -117,11 +116,9 @@ export type LineEvidence = {
   quote: string;
 };
 
-// Points for the readers' votes, by the order in which the reader listed the items.
 export const subjectPoints = [4, 3, 2, 1] as const;
 export const learningPoints = [3, 2, 1] as const;
 
-// The order a reader sees the items in. Each reader gets a different order.
 export const displayOrder = (count: number, readerIndex: number): number[] =>
   Array.from({ length: count }, (_, index) => index)
     .map((index) => ({
@@ -569,8 +566,6 @@ function voteSchema(): { schemaName: LanguageSchemaName; jsonSchema: Record<stri
   };
 }
 
-// Each line of the finished body takes the grounding of the same line only when the text is identical.
-// Any line that does not match is recorded with no source, so the body is never rewritten by grounding.
 export const reconcileLineEvidences = (
   finishedBody: string,
   grounding: GroundingLine[],
@@ -604,8 +599,6 @@ export type RevisionComposition = {
   };
 };
 
-// Builds the API view of one revision from its saved stage outputs.
-// Returns null until the votes and the reading exist.
 export const compositionFromStages = (
   outputs: Partial<Record<CompositionStage, unknown>>,
 ): RevisionComposition | null => {

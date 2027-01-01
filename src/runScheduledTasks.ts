@@ -621,7 +621,6 @@ async function processFirstRevisionStage(
     outputs[String(item.stage) as CompositionStage] = JSON.parse(
       String(item.output),
     );
-  // The stages of one group run concurrently; each saves its own result.
   const stages = nextCompositionStages(
     new Set(stored.map((item) => String(item.stage))),
   );

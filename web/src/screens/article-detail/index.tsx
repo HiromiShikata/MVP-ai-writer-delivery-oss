@@ -92,8 +92,6 @@ export default function ArticleDetail(): JSX.Element {
   const revision =
     detail?.revisions.find((item) => item.number === requestedRevisionNumber) ??
     detail?.revisions.at(-1);
-  // The reading and the subject choice come from the latest product-written revision
-  // up to the shown one; a human-edited revision has none of its own.
   const compositionRevision = revision
     ? detail?.revisions
         .filter(
@@ -273,8 +271,6 @@ export default function ArticleDetail(): JSX.Element {
     </>
   );
 }
-// Blank lines are spacing only. Text lines are numbered in order, but an evidence
-// quote is matched by the body line's own position, so the two never drift apart.
 function RevisionBody({
   body,
   lineEvidences,

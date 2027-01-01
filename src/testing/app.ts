@@ -153,7 +153,6 @@ function withStatementLog(database: D1Database, log: string[]): D1Database {
   });
 }
 
-// Stage outputs for a first revision that has one draft, chosen as is.
 function compositionOutputsFor(body: string, title: string) {
   const vote = {
     subjects: [{ number: 1, impression: '試験' }],
