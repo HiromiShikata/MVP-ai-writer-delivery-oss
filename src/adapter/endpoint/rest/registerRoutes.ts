@@ -1099,11 +1099,10 @@ export function registerRestRoutes(
   });
   app.post('/api/tenants/:slug/users/:userId/totp-reset', async (context) => {
     if (!dependencies.accountSecurityEnabled) return context.notFound();
-    const guard = await ownerTenantGuard(
-      context.req.raw,
-      context.req.param('slug'),
-    );
-    if ('response' in guard) return guard.response;
+    const user = await userFromRequest(context.req.raw);
+    if (!user) return error('unauthorized', 'ログインが必要です', 401);
+    const tenant = await tenantRepository.findBySlug(context.req.param('slug'));
+    if (!tenant) return error('notFound', 'テナントが見つかりません', 404);
     const result = await userTotpCredentialReset(
       {
         credentialRepository: totpCredentialRepository,
@@ -1114,9 +1113,11 @@ export function registerRestRoutes(
         clock: dependencies.clock,
       },
       {
-        actorUserId: String(guard.user.id),
-        actorOwnedTenantId: guard.tenant.id,
-        tenantId: guard.tenant.id,
+        actorUserId: String(user.id),
+        actorIsSuperAdmin: (await rolesFor(String(user.id), null)).some(
+          isSuperAdminRole,
+        ),
+        tenantId: tenant.id,
         targetUserId: context.req.param('userId'),
       },
     );
@@ -2144,6 +2145,15 @@ export function registerRestRoutes(
       channels.length !== (body.deliveryChannelIds as string[]).length
     )
       return error('notFound', '対象が見つかりません', 404);
+    for (const channel of channels)
+      if (
+        !(await canSeeChannel(
+          String(guard.user.id),
+          String(guard.tenant.id),
+          String(channel.id),
+        ))
+      )
+        return error('notFound', '対象が見つかりません', 404);
     const id = newId();
     await db
       .prepare('INSERT INTO series VALUES (?,?,?,?,?,?,?,?,?)')
@@ -2292,6 +2302,14 @@ export function registerRestRoutes(
     );
     if (!series) return error('notFound', '連載が見つかりません', 404);
     if (
+      !(await canSeeSeries(
+        String(guard.user.id),
+        String(guard.tenant.id),
+        String(series.id),
+      ))
+    )
+      return error('notFound', '連載が見つかりません', 404);
+    if (
       series.plan_status !== 'awaitingApproval' &&
       series.plan_status !== 'writing'
     )
@@ -2409,6 +2427,24 @@ export function registerRestRoutes(
     const visibleChannelIds = new Set(
       visibleChannels.map((channel) => String(channel.id)),
     );
+    const reviewChannelIds = [
+      ...new Set(reviews.map((review) => String(review.channel_id))),
+    ];
+    const visibleReviewChannelIds = new Set(
+      (
+        await Promise.all(
+          reviewChannelIds.map(async (channelId) =>
+            (await canSeeChannel(
+              String(guard.user.id),
+              String(guard.tenant.id),
+              channelId,
+            ))
+              ? channelId
+              : null,
+          ),
+        )
+      ).filter((channelId): channelId is string => channelId !== null),
+    );
     return json({
       article: articleDto({
         ...article,
@@ -2427,7 +2463,11 @@ export function registerRestRoutes(
         guard.tenant.id,
       ),
       revisions: revisions.map(revisionDto),
-      reviews: reviews.map(reviewDto),
+      reviews: reviews
+        .filter((review) =>
+          visibleReviewChannelIds.has(String(review.channel_id)),
+        )
+        .map(reviewDto),
       deliveries: deliveries
         .filter((delivery) =>
           visibleChannelIds.has(String(delivery.channel_id)),

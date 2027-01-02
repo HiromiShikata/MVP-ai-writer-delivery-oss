@@ -50,11 +50,11 @@ const setup = async () => {
 };
 
 describe('userTotpCredentialReset', () => {
-  it('lets the fixed Owner of the same tenant remove the factor, revoke sessions and challenges, and audit it', async () => {
+  it('lets a super admin remove the factor, revoke sessions and challenges, and audit it', async () => {
     const { store, deps } = await setup();
     const result = await userTotpCredentialReset(deps, {
-      actorUserId: 'owner-a',
-      actorOwnedTenantId: 'tenant-a',
+      actorUserId: 'superadmin',
+      actorIsSuperAdmin: true,
       tenantId: 'tenant-a',
       targetUserId,
     });
@@ -68,7 +68,7 @@ describe('userTotpCredentialReset', () => {
     expect(store.auditLogs).toEqual([
       expect.objectContaining({
         tenantId: 'tenant-a',
-        userId: 'owner-a',
+        userId: 'superadmin',
         action: 'user.totp_reset',
         targetType: 'user',
         targetId: targetUserId,
@@ -76,12 +76,27 @@ describe('userTotpCredentialReset', () => {
     ]);
   });
 
-  it('refuses an Owner of another tenant and changes nothing', async () => {
+  it('refuses the fixed Owner of the same tenant, who is not a super admin, and changes nothing', async () => {
+    const { store, deps } = await setup();
+    expect(
+      await userTotpCredentialReset(deps, {
+        actorUserId: 'owner-a',
+        actorIsSuperAdmin: false,
+        tenantId: 'tenant-a',
+        targetUserId,
+      }),
+    ).toEqual({ kind: 'forbidden' });
+    expect(store.credentials.has(targetUserId)).toBe(true);
+    expect(store.sessions).toHaveLength(2);
+    expect(store.auditLogs).toHaveLength(0);
+  });
+
+  it('refuses an Owner of another tenant, who is not a super admin, and changes nothing', async () => {
     const { store, deps } = await setup();
     expect(
       await userTotpCredentialReset(deps, {
         actorUserId: 'owner-b',
-        actorOwnedTenantId: 'tenant-b',
+        actorIsSuperAdmin: false,
         tenantId: 'tenant-a',
         targetUserId,
       }),
@@ -95,8 +110,8 @@ describe('userTotpCredentialReset', () => {
     const { store, deps } = await setup();
     expect(
       await userTotpCredentialReset(deps, {
-        actorUserId: 'owner-a',
-        actorOwnedTenantId: 'tenant-a',
+        actorUserId: 'superadmin',
+        actorIsSuperAdmin: true,
         tenantId: 'tenant-a',
         targetUserId: 'outsider',
       }),
