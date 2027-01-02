@@ -22,12 +22,12 @@ export const userTotpCredentialReset = async (
   dependencies: UserTotpCredentialResetDependencies,
   input: {
     actorUserId: string;
-    actorOwnedTenantId: string | null;
+    actorIsSuperAdmin: boolean;
     tenantId: string;
     targetUserId: string;
   },
 ): Promise<UserTotpCredentialResetResult> => {
-  if (input.actorOwnedTenantId !== input.tenantId) return { kind: 'forbidden' };
+  if (!input.actorIsSuperAdmin) return { kind: 'forbidden' };
   if (
     !(await dependencies.tenantRepository.hasActiveMembership(
       input.targetUserId,

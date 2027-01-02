@@ -108,6 +108,26 @@ export const createInMemoryUserTotpCredentialRepository = (
   saveAttemptGuard: async (guard) => {
     store.guards.set(guard.userId, guard);
   },
+  recordAttemptFailure: async ({
+    userId,
+    nowIso,
+    failureLimit,
+    lockedUntil,
+  }) => {
+    const current = store.guards.get(userId) ?? null;
+    const failedAttemptCount = (current?.failedAttemptCount ?? 0) + 1;
+    store.guards.set(
+      userId,
+      failedAttemptCount < failureLimit
+        ? {
+            userId,
+            failedAttemptCount,
+            lockedUntil: current?.lockedUntil ?? null,
+            updatedAt: nowIso,
+          }
+        : { userId, failedAttemptCount: 0, lockedUntil, updatedAt: nowIso },
+    );
+  },
   findUnenrolledMemberUserIds: async (tenantId) =>
     store.memberships
       .filter(

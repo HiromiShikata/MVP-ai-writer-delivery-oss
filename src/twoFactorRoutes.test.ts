@@ -786,7 +786,7 @@ describe('two-factor administration and recovery', () => {
     }
   };
 
-  it('lets the fixed Owner reset another user, revoking that user sessions and factor', async () => {
+  it('lets a super admin reset another user, revoking that user sessions and factor, and refuses the tenant Owner', async () => {
     const context = await createTestingApp({
       selfSignupEnabled: true,
       accountSecurityEnabled: true,
@@ -803,9 +803,19 @@ describe('two-factor administration and recovery', () => {
       challengeToken: expect.any(String),
     });
     const ownerCookie = await signIn(app, ownerEmail, ownerPassword);
-    const reset = await app.request(
+    const ownerReset = await app.request(
       `/api/tenants/${tenantSlug}/users/member-1/totp-reset`,
       { method: 'POST', headers: { Cookie: ownerCookie } },
+    );
+    expect(ownerReset.status).toBe(403);
+    const superAdminCookie = await signIn(
+      app,
+      initialAccounts.superAdmin.email,
+      initialAccounts.superAdmin.password,
+    );
+    const reset = await app.request(
+      `/api/tenants/${tenantSlug}/users/member-1/totp-reset`,
+      { method: 'POST', headers: { Cookie: superAdminCookie } },
     );
     expect(reset.status).toBe(200);
     expect(await readJson(reset)).toEqual({ reset: true });

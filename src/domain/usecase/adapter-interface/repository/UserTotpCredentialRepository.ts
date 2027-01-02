@@ -25,4 +25,10 @@ export type UserTotpCredentialRepository = {
   ): Promise<boolean>;
   findAttemptGuard(userId: string): Promise<UserTotpAttemptGuard | null>;
   saveAttemptGuard(guard: UserTotpAttemptGuard): Promise<void>;
+  recordAttemptFailure(input: {
+    userId: string;
+    nowIso: string;
+    failureLimit: number;
+    lockedUntil: string;
+  }): Promise<void>;
 };

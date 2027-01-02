@@ -177,6 +177,30 @@ export class D1UserTotpCredentialRepository implements UserTotpCredentialReposit
     return row ? toAttemptGuard(row) : null;
   }
 
+  public async recordAttemptFailure(input: {
+    userId: string;
+    nowIso: string;
+    failureLimit: number;
+    lockedUntil: string;
+  }): Promise<void> {
+    const firstFailureLocks = 1 >= input.failureLimit;
+    await this.database
+      .prepare(
+        'INSERT INTO user_totp_attempt_guards (user_id,failed_attempt_count,locked_until,updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET failed_attempt_count=CASE WHEN user_totp_attempt_guards.failed_attempt_count+1 < ? THEN user_totp_attempt_guards.failed_attempt_count+1 ELSE 0 END, locked_until=CASE WHEN user_totp_attempt_guards.failed_attempt_count+1 < ? THEN user_totp_attempt_guards.locked_until ELSE ? END, updated_at=?',
+      )
+      .bind(
+        input.userId,
+        firstFailureLocks ? 0 : 1,
+        firstFailureLocks ? input.lockedUntil : null,
+        input.nowIso,
+        input.failureLimit,
+        input.failureLimit,
+        input.lockedUntil,
+        input.nowIso,
+      )
+      .run();
+  }
+
   public async saveAttemptGuard(guard: UserTotpAttemptGuard): Promise<void> {
     await this.database
       .prepare(
