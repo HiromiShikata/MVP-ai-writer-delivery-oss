@@ -19,15 +19,21 @@ describe('tenant user membership activation', () => {
       .bind(tenant!.id)
       .first<{ id: string }>();
     await database
-      .prepare('INSERT INTO tenants VALUES (?,?,?,?)')
+      .prepare(
+        'INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)',
+      )
       .bind('second-tenant-id', '別テナント', 'second-corp', 'active')
       .run();
     await database
-      .prepare('INSERT INTO roles VALUES (?,?,?,?,?)')
+      .prepare(
+        'INSERT INTO roles (id,tenant_id,name,permissions,fixed) VALUES (?,?,?,?,?)',
+      )
       .bind('second-role-id', 'second-tenant-id', '別ロール', '[]', 0)
       .run();
     await database
-      .prepare('INSERT INTO users VALUES (?,?,?,?,?)')
+      .prepare(
+        'INSERT INTO users (id,email,name,password_hash,status) VALUES (?,?,?,?,?)',
+      )
       .bind(
         'target-user-id',
         'target@example.test',
