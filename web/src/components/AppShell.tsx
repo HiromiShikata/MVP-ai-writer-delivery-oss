@@ -14,6 +14,7 @@ import { useTenantSlug } from '../lib/useTenantSlug';
 import { TenantSwitcher } from './TenantSwitcher';
 import { TenantUnpaidNotice } from './TenantUnpaidNotice';
 import { useUnpaidTenantSlug } from '../lib/useTenantUnpaid';
+import { usePublicSettings } from '../screens/legal-document/usePublicSettings';
 const tenantNavigation = [
   {
     label: '連載',
@@ -68,6 +69,7 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
   const navigate = useNavigate();
   const tenantSlug = useTenantSlug();
   const unpaidTenantSlug = useUnpaidTenantSlug();
+  const publicSettings = usePublicSettings();
   const [open, setOpen] = useState(false);
   const isAdminScreen = pathname.startsWith('/admin/');
   const isSuperAdmin = user?.isSuperAdmin ?? false;
@@ -161,7 +163,11 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
             isAdminScreen={isAdminScreen}
           />
         ) : (
-          <div className="tenant-switcher">{currentTenant?.name ?? ''}</div>
+          (effectiveTenantSlug ||
+            (publicSettings.kind === 'loaded' &&
+              !publicSettings.accountSecurityEnabled)) && (
+            <div className="tenant-switcher">{currentTenant?.name}</div>
+          )
         )}
         <div className="account-menu">
           <span className="avatar">

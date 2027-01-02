@@ -24,9 +24,11 @@ The Worker binds two rate limiters, `ATTEMPT_PAIR_RATE_LIMITER` and `ATTEMPT_IP_
 
 - Worker secrets: `OPENAI_API_KEY`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, and `DELIVERY_` secrets.
 - Worker variables in `wrangler.toml`: `APP_BASE_URL`, `SES_REGION`, `MAIL_FROM`, and `ARTICLE_DELIVERY_ENABLED`.
+- `ACCOUNT_SECURITY_ENABLED` controls two-factor authentication: its sign-in steps, settings screens, links, and APIs. It is disabled unless it is set to `true`. Disabling it after public release removes two-factor protection from users with registered authenticators.
 - Required Worker variable: `OPERATOR_NOTIFICATION_EMAIL`, the address that receives operator error notifications.
 - Each `DELIVERY_` secret holds a JSON object of the form `{"host":"<hostname>","token":"<token>"}`.
 - `SELF_SIGNUP_ENABLED` controls public legal documents and recording of consent at self sign-up. It is disabled unless it is set to `true`.
+- `TOTP_ENCRYPTION_KEY` is a Worker secret holding a base64-encoded 32-byte AES-256 key that encrypts two-factor (TOTP) secrets. Sign-in steps that need two-factor authentication return 503 while it is unset.
 
 ### Self sign-up
 

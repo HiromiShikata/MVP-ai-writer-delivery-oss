@@ -35,7 +35,7 @@ const observe = async (
   };
   const insertTenant = (id: string, name: string, slug: string) =>
     database
-      .prepare('INSERT INTO tenants VALUES (?,?,?,?)')
+      .prepare('INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)')
       .bind(id, name, slug, 'active')
       .run();
   const deliveryStatement = (id: string, articleId: string) =>
@@ -67,17 +67,17 @@ const observe = async (
   );
   await attempt('reject a null in a NOT NULL column', () =>
     database
-      .prepare('INSERT INTO tenants VALUES (?,?,?,?)')
+      .prepare('INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)')
       .bind('t3', null, 'slug-null-name', 'active')
       .run(),
   );
   await attempt('roll back a batch when a later statement fails', () =>
     database.batch([
       database
-        .prepare('INSERT INTO tenants VALUES (?,?,?,?)')
+        .prepare('INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)')
         .bind('t4', '巻き戻し前', 'slug-4', 'active'),
       database
-        .prepare('INSERT INTO tenants VALUES (?,?,?,?)')
+        .prepare('INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)')
         .bind('t5', '重複', 'example-corp', 'active'),
     ]),
   );
@@ -221,6 +221,13 @@ it('gives the same observations as Miniflare D1 for the statements the product u
   const realRejectionMessages: string[] = [];
   const localLog = await observe(local, localRejectionMessages);
   const realLog = await observe(realDatabase, realRejectionMessages);
+  expect(
+    localLog.find((o) => o.name === 'insert a tenant with a Japanese name'),
+  ).toEqual({
+    name: 'insert a tenant with a Japanese name',
+    rejected: false,
+    value: 1,
+  });
   expect(localLog).toEqual(
     realLog,
     JSON.stringify(

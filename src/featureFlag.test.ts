@@ -30,6 +30,46 @@ const need = <T>(value: T | undefined): T => {
 };
 
 describe('article delivery feature flag', () => {
+  it.each([
+    ['self-signup off, account security off', false, false],
+    ['self-signup on, account security off', true, false],
+    ['self-signup off, account security on', false, true],
+    ['self-signup on, account security on', true, true],
+  ])(
+    'keeps session and second-step reachability independent of article delivery for %s',
+    async (
+      _label,
+      selfSignupEnabled,
+      accountSecurityEnabled,
+    ) => {
+      const context = await createTestingApp({
+        articleDeliveryEnabled: false,
+        selfSignupEnabled,
+        accountSecurityEnabled,
+      });
+      const session = await requestJson(
+        context.app,
+        '/api/session',
+        'POST',
+        {
+          email: initialAccounts.owner.email,
+          password: initialAccounts.owner.password,
+        },
+      );
+      expect(session.status).toBe(selfSignupEnabled ? 200 : 404);
+
+      const secondStep = await requestJson(
+        context.app,
+        '/api/session/totp',
+        'POST',
+        { challengeToken: 'missing', code: '000000' },
+      );
+      if (selfSignupEnabled && accountSecurityEnabled)
+        expect(secondStep.status).not.toBe(404);
+      else expect(secondStep.status).toBe(404);
+    },
+  );
+
   describe('when enabled', () => {
     const flow: {
       context?: Awaited<ReturnType<typeof createTestingApp>>;

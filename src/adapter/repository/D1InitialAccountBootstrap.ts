@@ -57,7 +57,7 @@ export async function bootstrapInitialAccounts(
   const superRole = id();
   await database.batch([
     database
-      .prepare('INSERT INTO tenants VALUES (?,?,?,?)')
+      .prepare('INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)')
       .bind(tenantId, input.tenant.name, input.tenant.slug, 'active'),
     database
       .prepare('INSERT INTO users VALUES (?,?,?,?,?)')

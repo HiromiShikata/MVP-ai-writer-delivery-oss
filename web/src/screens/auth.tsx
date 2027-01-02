@@ -8,7 +8,12 @@ import type {
 } from '../../../src/shared/apiContract';
 import { FormField } from '../components/Shared';
 import { useResource } from '../lib/useResource';
-import { useSelfSignupSettings } from './legal-document/useSelfSignupSettings';
+import { usePublicSettings } from './legal-document/usePublicSettings';
+import {
+  LoginSecondFactor,
+  type SecondFactorChallenge,
+  type SessionLoginResponse,
+} from './login-second-factor';
 function AuthCard({
   title,
   children,
@@ -33,7 +38,21 @@ function routeAfterAuthentication(session: SessionResponse): string {
 }
 export function LoginScreen(): JSX.Element {
   const [error, setError] = useState('');
-  const selfSignup = useSelfSignupSettings();
+  const [challenge, setChallenge] = useState<SecondFactorChallenge | null>(
+    null,
+  );
+  const selfSignup = usePublicSettings();
+  if (challenge)
+    return (
+      <AuthCard title="二要素認証">
+        <LoginSecondFactor
+          challenge={challenge}
+          onSignedIn={(session) => {
+            window.location.href = routeAfterAuthentication(session);
+          }}
+        />
+      </AuthCard>
+    );
   return (
     <AuthCard title="ログイン">
       <form
@@ -42,13 +61,30 @@ export function LoginScreen(): JSX.Element {
           setError('');
           const form = new FormData(event.currentTarget);
           try {
-            await apiRequest<SessionResponse>('/api/session', {
-              method: 'POST',
-              body: JSON.stringify({
-                email: form.get('email'),
-                password: form.get('password'),
-              }),
-            });
+            const response = await apiRequest<SessionLoginResponse>(
+              '/api/session',
+              {
+                method: 'POST',
+                body: JSON.stringify({
+                  email: form.get('email'),
+                  password: form.get('password'),
+                }),
+              },
+            );
+            if ('mfaRequired' in response) {
+              setChallenge({
+                kind: 'code',
+                challengeToken: response.challengeToken,
+              });
+              return;
+            }
+            if ('enrollmentRequired' in response) {
+              setChallenge({
+                kind: 'enrollment',
+                challengeToken: response.challengeToken,
+              });
+              return;
+            }
             const session = await apiRequest<SessionResponse>('/api/session');
             window.location.href = routeAfterAuthentication(session);
           } catch (reason) {
@@ -222,9 +258,23 @@ export function InvitationAcceptancePresentation({
 export function InvitationAcceptanceScreen(): JSX.Element {
   const token = window.location.pathname.split('/').pop() ?? '';
   const [error, setError] = useState('');
+  const [challenge, setChallenge] = useState<SecondFactorChallenge | null>(
+    null,
+  );
   const invitation = useResource<InvitationResponse>(
     `/api/invitations/${token}`,
   );
+  if (challenge)
+    return (
+      <AuthCard title="二要素認証">
+        <LoginSecondFactor
+          challenge={challenge}
+          onSignedIn={(session) => {
+            window.location.href = routeAfterAuthentication(session);
+          }}
+        />
+      </AuthCard>
+    );
   return (
     <InvitationAcceptancePresentation
       tenantName={invitation.data?.tenantName ?? null}
@@ -236,13 +286,23 @@ export function InvitationAcceptanceScreen(): JSX.Element {
           return;
         }
         try {
-          await apiRequest(`/api/invitations/${token}/acceptance`, {
+          const response = await apiRequest<
+            | { id: string }
+            | { enrollmentRequired: true; challengeToken: string }
+          >(`/api/invitations/${token}/acceptance`, {
             method: 'POST',
             body: JSON.stringify({
               name: values.name,
               password: values.password,
             }),
           });
+          if ('enrollmentRequired' in response) {
+            setChallenge({
+              kind: 'enrollment',
+              challengeToken: response.challengeToken,
+            });
+            return;
+          }
           const session = await apiRequest<SessionResponse>('/api/session');
           window.location.href = routeAfterAuthentication(session);
         } catch (reason) {

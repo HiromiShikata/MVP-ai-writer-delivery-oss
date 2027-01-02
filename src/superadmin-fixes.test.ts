@@ -106,7 +106,7 @@ describe('tenant membership status', () => {
     const secondRoleId = 'role-second-member';
     await database.batch([
       database
-        .prepare('INSERT INTO tenants VALUES (?,?,?,?)')
+        .prepare('INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)')
         .bind(secondTenantId, '架空制作株式会社 検証', 'second', 'active'),
       database
         .prepare('INSERT INTO roles VALUES (?,?,?,?,?)')

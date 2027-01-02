@@ -530,6 +530,9 @@ button {
   .ui-card-content:has(.responsive-table) {
     padding: 0;
   }
+  .tenant-security-users .ui-card-content:has(.responsive-table) {
+    padding: 24px 32px;
+  }
   .profile-grid {
     grid-template-columns: 1fr;
     gap: 18px;
@@ -606,4 +609,33 @@ button {
   .url-tabs {
     gap: 26px;
   }
+}
+
+.account-security-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.totp-requirement-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.recovery-codes-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.recovery-codes-actions .ui-button {
+  white-space: nowrap;
+}
+
+.totp-enrollment {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
 }

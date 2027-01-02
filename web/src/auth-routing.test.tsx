@@ -16,14 +16,14 @@ const originalLocationDescriptor = Object.getOwnPropertyDescriptor(
   'location',
 );
 
-function installAuthFetch(session: unknown) {
+function installAuthFetch(session: unknown, publicSettings: unknown = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input), 'https://writer.example.test')
         .pathname;
       return new Response(
-        JSON.stringify(path === '/api/session' ? session : {}),
+        JSON.stringify(path === '/api/session' ? session : publicSettings),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }),
@@ -50,6 +50,81 @@ afterEach(() => {
 });
 
 describe('authentication routing', () => {
+  it.each([
+    ['/account/security', false],
+    ['/account/security', true],
+    ['/example-corp/settings/security', false],
+    ['/example-corp/settings/security', true],
+  ] as const)(
+    'redirects protected security route %s when account security is disabled and self-signup is %s',
+    async (path, selfSignupEnabled) => {
+      window.history.pushState({}, '', path);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const requestPath = new URL(
+            String(input),
+            'https://writer.example.test',
+          ).pathname;
+          return new Response(
+            JSON.stringify(
+              requestPath === '/api/session'
+                ? { user: { ...baseUser, tenants: [{ slug: 'example-corp' }] } }
+                : requestPath === '/api/me/totp'
+                  ? {
+                      enrolled: false,
+                      recoveryCodeCount: 0,
+                      requiredByTenantSlugs: [],
+                    }
+                  : requestPath === '/api/tenants/example-corp/security'
+                    ? { requireTotp: false, notEnrolledCount: 0, members: [] }
+                    : { selfSignupEnabled, accountSecurityEnabled: false },
+            ),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }),
+      );
+      render(<App />);
+      await waitRendered(() => expect(window.location.pathname).toBe('/login'));
+    },
+  );
+
+  it.each(['/account/security', '/example-corp/settings/security'])(
+    'keeps protected security route %s available when self-signup is disabled and account security is enabled',
+    async (path) => {
+      window.history.pushState({}, '', path);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const requestPath = new URL(
+            String(input),
+            'https://writer.example.test',
+          ).pathname;
+          const body =
+            requestPath === '/api/session'
+              ? { user: { ...baseUser, tenants: [{ slug: 'example-corp' }] } }
+              : requestPath === '/api/me/totp'
+                ? {
+                    enrolled: false,
+                    recoveryCodeCount: 0,
+                    requiredByTenantSlugs: [],
+                  }
+                : requestPath === '/api/tenants/example-corp/security'
+                  ? { requireTotp: false, notEnrolledCount: 0, members: [] }
+                  : {
+                      selfSignupEnabled: false,
+                      accountSecurityEnabled: true,
+                    };
+          return new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }),
+      );
+      render(<App />);
+      await waitRendered(() => expect(window.location.pathname).toBe(path));
+    },
+  );
   it.each([
     [false, '/account'],
     [true, '/admin/tenants'],
@@ -156,17 +231,23 @@ describe('authentication routing', () => {
     ).toBe(false);
   });
 
-  it.each([true, false])(
-    'does not render protocol-relative links or an account tenant name with zero tenants for SuperAdmin=%s',
-    async (isSuperAdmin) => {
+  it.each([
+    [true, false],
+    [true, true],
+    [false, false],
+    [false, true],
+  ])(
+    'does not render protocol-relative links or an account tenant name with zero tenants for SuperAdmin=%s and account security=%s',
+    async (isSuperAdmin, accountSecurityEnabled) => {
       window.history.pushState(
         {},
         '',
         isSuperAdmin ? '/admin/tenants' : '/account',
       );
-      installAuthFetch({
-        user: { ...baseUser, isSuperAdmin, tenants: [] },
-      });
+      installAuthFetch(
+        { user: { ...baseUser, isSuperAdmin, tenants: [] } },
+        { selfSignupEnabled: false, accountSecurityEnabled },
+      );
       render(<App />);
       await waitRendered(() =>
         screen.getByRole('heading', {
@@ -179,9 +260,11 @@ describe('authentication routing', () => {
         ),
       ).toBe(false);
       if (!isSuperAdmin)
-        expect(
-          document.querySelector('.tenant-switcher'),
-        ).not.toHaveTextContent('account');
+        await waitRendered(() =>
+          expect(document.querySelector('.tenant-switcher')?.textContent).toBe(
+            accountSecurityEnabled ? undefined : '',
+          ),
+        );
     },
   );
 });

@@ -388,6 +388,29 @@ describe('user role display', () => {
 });
 
 describe('mobile user list layout', () => {
+  it('removes padding from cards containing responsive tables at mobile width', async () => {
+    const css = await readFile(
+      join(process.cwd(), 'web/src/styles/app.css'),
+      'utf8',
+    );
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+      });
+      await page.setContent(
+        `<style>${css}</style><div class="ui-card-content"><div class="responsive-table">table</div></div>`,
+      );
+      expect(
+        await page
+          .locator('.ui-card-content')
+          .evaluate((element) => getComputedStyle(element).padding),
+      ).toBe('0px');
+    } finally {
+      await browser.close();
+    }
+  });
+
   let browser: Browser;
   beforeAll(async () => {
     browser = await chromium.connect(inject('browserWsEndpoint'));
