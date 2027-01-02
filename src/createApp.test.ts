@@ -369,7 +369,7 @@ describe('REST contract on a real D1 application', () => {
     expect(articleRequest).toBeDefined();
     expect(articleRequest?.systemPrompt).not.toMatch(/800|1500/);
     expect(articleRequest?.systemPrompt).toContain(
-      '素材、読者の説明、または文体ガイドで指定された長さに従い',
+      '本文は、挨拶と結びを除いて150字から250字。',
     );
     const readerDescription = articleRequest?.userPrompt
       .split('デリバリーチャネル\n')[1]
