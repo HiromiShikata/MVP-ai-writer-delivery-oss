@@ -19,9 +19,7 @@ describe('tenant user membership activation', () => {
       .bind(tenant!.id)
       .first<{ id: string }>();
     await database
-      .prepare(
-        'INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)',
-      )
+      .prepare('INSERT INTO tenants (id,name,slug,status) VALUES (?,?,?,?)')
       .bind('second-tenant-id', '別テナント', 'second-corp', 'active')
       .run();
     await database
