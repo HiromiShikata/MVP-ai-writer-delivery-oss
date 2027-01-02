@@ -27,8 +27,6 @@ export const userTotpCredentialReset = async (
     targetUserId: string;
   },
 ): Promise<UserTotpCredentialResetResult> => {
-  // The reset removes the factor and revokes the sessions of the user in every
-  // tenant, so only an account-wide super admin may perform it.
   if (!input.actorIsSuperAdmin) return { kind: 'forbidden' };
   if (
     !(await dependencies.tenantRepository.hasActiveMembership(
