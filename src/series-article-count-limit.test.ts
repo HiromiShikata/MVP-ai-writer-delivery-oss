@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { runScheduledTasks } from './runScheduledTasks';
 import { createTestingApp, initialAccounts, signIn } from './testing/app';
 
@@ -153,6 +153,9 @@ describe('series article count limit', () => {
       .bind('b-valid-series', context.channelId)
       .run();
 
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     await runScheduledTasks(context.dependencies);
 
     expect(
@@ -162,6 +165,16 @@ describe('series article count limit', () => {
         'a-oversized-series',
       ),
     ).toBe(0);
+    expect(
+      await database
+        .prepare('SELECT plan_status FROM series WHERE id=?')
+        .bind('a-oversized-series')
+        .first<{ plan_status: string }>(),
+    ).toEqual({ plan_status: 'failed' });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('"seriesId":"a-oversized-series"'),
+    );
+    consoleError.mockRestore();
     expect(
       await database
         .prepare('SELECT plan_status FROM series WHERE id=?')
@@ -197,6 +210,12 @@ describe('series article count limit', () => {
         'approved-oversized-series',
       ),
     ).toBe(0);
+    expect(
+      await database
+        .prepare('SELECT plan_status FROM series WHERE id=?')
+        .bind('approved-oversized-series')
+        .first<{ plan_status: string }>(),
+    ).toEqual({ plan_status: 'failed' });
   });
 
   it('does not write or revise articles of an approved stored series whose article count is out of range', async () => {
