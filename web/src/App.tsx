@@ -8,6 +8,7 @@ import InvitationAcceptance from './screens/invitation-acceptance';
 import SignupScreen from './screens/signup';
 import SignupVerifyScreen from './screens/signup-verify';
 import { SelfSignupGate } from './screens/self-signup-gate';
+import { AccountSecurityGate } from './screens/account-security-gate';
 import Account from './screens/account';
 import AccountSecurity from './screens/account-security';
 import TenantSecurity from './screens/tenant-security';
@@ -94,9 +95,9 @@ export function App(): JSX.Element {
             path="/account/security"
             element={
               <Protected>
-                <SelfSignupGate>
+                <AccountSecurityGate>
                   <AccountSecurity />
-                </SelfSignupGate>
+                </AccountSecurityGate>
               </Protected>
             }
           />
@@ -104,9 +105,9 @@ export function App(): JSX.Element {
             path="/:slug/settings/security"
             element={
               <Protected>
-                <SelfSignupGate>
+                <AccountSecurityGate>
                   <TenantSecurity />
-                </SelfSignupGate>
+                </AccountSecurityGate>
               </Protected>
             }
           />

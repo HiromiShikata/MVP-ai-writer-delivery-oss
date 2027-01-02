@@ -202,8 +202,12 @@ export function registerRestRoutes(
       '/api/session/totp/enrollment/confirm',
       '/api/session/recovery-code',
     ];
+    const secondStepPaths = sessionPaths.slice(1);
     const isSessionPath =
-      dependencies.selfSignupEnabled && sessionPaths.includes(path);
+      (path === '/api/session' && dependencies.selfSignupEnabled) ||
+      (dependencies.selfSignupEnabled &&
+        dependencies.accountSecurityEnabled &&
+        secondStepPaths.includes(path));
     if (
       !dependencies.articleDeliveryEnabled &&
       !isLegalDocumentPath &&
@@ -216,7 +220,12 @@ export function registerRestRoutes(
     await next();
   });
   app.get('/api/public-settings', () =>
-    json({ selfSignupEnabled: dependencies.selfSignupEnabled }),
+    json({
+      selfSignupEnabled: dependencies.selfSignupEnabled,
+      ...(dependencies.accountSecurityEnabled && {
+        accountSecurityEnabled: true,
+      }),
+    }),
   );
   const findUnusedPasswordReset = async (token: string) => {
     const current = await one(
@@ -583,6 +592,20 @@ export function registerRestRoutes(
       return rateLimitedResponse();
     await next();
   });
+  const twoFactorPaths = [
+    '/api/session/totp',
+    '/api/session/recovery-code',
+    '/api/session/totp/enrollment',
+    '/api/session/totp/enrollment/confirm',
+  ];
+  app.use('/api/*', async (context, next) => {
+    if (
+      twoFactorPaths.includes(context.req.path) &&
+      !dependencies.accountSecurityEnabled
+    )
+      return context.notFound();
+    await next();
+  });
   app.post('/api/session', async (context) => {
     const body = await parseBody(context.req.raw);
     if (!isCredentialInput(body.email) || !isCredentialInput(body.password))
@@ -606,6 +629,8 @@ export function registerRestRoutes(
         'メールアドレスまたはパスワードが違います',
         401,
       );
+    if (!dependencies.accountSecurityEnabled)
+      return sessionResponseFor(user, 200);
     const hasActiveCredential =
       (await totpCredentialRepository.findByUserId(String(user.id)))?.status ===
       'active';
@@ -845,12 +870,12 @@ export function registerRestRoutes(
   app.post('/api/session/totp/enrollment', async (context) => {
     const body = await parseBody(context.req.raw);
     if (typeof body.challengeToken !== 'string')
-      return dependencies.selfSignupEnabled
+      return dependencies.accountSecurityEnabled
         ? error('invalid_request', '入力内容を確認してください', 400)
         : context.notFound();
     const found = await challengeFrom(body.challengeToken, 'enrollment');
     if (!found)
-      return dependencies.selfSignupEnabled
+      return dependencies.accountSecurityEnabled
         ? error('invalidCredentials', '認証に失敗しました', 401)
         : context.notFound();
     const user = await activeUserById(found.challenge.userId);
@@ -872,16 +897,16 @@ export function registerRestRoutes(
   app.post('/api/session/totp/enrollment/confirm', async (context) => {
     const body = await parseBody(context.req.raw);
     if (typeof body.challengeToken !== 'string')
-      return dependencies.selfSignupEnabled
+      return dependencies.accountSecurityEnabled
         ? error('invalid_request', '入力内容を確認してください', 400)
         : context.notFound();
     if (!isSixDigitBody(body.code))
-      return dependencies.selfSignupEnabled
+      return dependencies.accountSecurityEnabled
         ? error('invalid_request', '入力内容を確認してください', 400)
         : context.notFound();
     const found = await challengeFrom(body.challengeToken, 'enrollment');
     if (!found)
-      return dependencies.selfSignupEnabled
+      return dependencies.accountSecurityEnabled
         ? error('invalidCredentials', '認証に失敗しました', 401)
         : context.notFound();
     const user = await activeUserById(found.challenge.userId);
@@ -908,7 +933,7 @@ export function registerRestRoutes(
     });
   });
   app.get('/api/me/totp', async (context) => {
-    if (!dependencies.selfSignupEnabled) return context.notFound();
+    if (!dependencies.accountSecurityEnabled) return context.notFound();
     const user = await userFromRequest(context.req.raw);
     if (!user) return error('unauthorized', 'ログインが必要です', 401);
     const credential = await totpCredentialRepository.findByUserId(
@@ -927,7 +952,7 @@ export function registerRestRoutes(
     });
   });
   app.post('/api/me/totp/enrollment', async (context) => {
-    if (!dependencies.selfSignupEnabled) return context.notFound();
+    if (!dependencies.accountSecurityEnabled) return context.notFound();
     const user = await userFromRequest(context.req.raw);
     if (!user) return error('unauthorized', 'ログインが必要です', 401);
     const body = await parseBody(context.req.raw);
@@ -948,7 +973,7 @@ export function registerRestRoutes(
     return json({ qrSvg: result.qrSvg, expiresAt: result.expiresAt });
   });
   app.post('/api/me/totp/enrollment/confirm', async (context) => {
-    if (!dependencies.selfSignupEnabled) return context.notFound();
+    if (!dependencies.accountSecurityEnabled) return context.notFound();
     const user = await userFromRequest(context.req.raw);
     if (!user) return error('unauthorized', 'ログインが必要です', 401);
     const body = await parseBody(context.req.raw);
@@ -973,7 +998,7 @@ export function registerRestRoutes(
     );
   });
   app.post('/api/me/totp/recovery-codes', async (context) => {
-    if (!dependencies.selfSignupEnabled) return context.notFound();
+    if (!dependencies.accountSecurityEnabled) return context.notFound();
     const user = await userFromRequest(context.req.raw);
     if (!user) return error('unauthorized', 'ログインが必要です', 401);
     const body = await parseBody(context.req.raw);
@@ -999,7 +1024,7 @@ export function registerRestRoutes(
     return error('reauthentication_required', '再認証が必要です', 403);
   });
   app.delete('/api/me/totp', async (context) => {
-    if (!dependencies.selfSignupEnabled) return context.notFound();
+    if (!dependencies.accountSecurityEnabled) return context.notFound();
     const user = await userFromRequest(context.req.raw);
     if (!user) return error('unauthorized', 'ログインが必要です', 401);
     const body = await parseBody(context.req.raw);
@@ -1035,7 +1060,7 @@ export function registerRestRoutes(
     return error('reauthentication_required', '再認証が必要です', 403);
   });
   app.get('/api/tenants/:slug/security', async (context) => {
-    if (!dependencies.selfSignupEnabled) return context.notFound();
+    if (!dependencies.accountSecurityEnabled) return context.notFound();
     const guard = await ownerTenantGuard(
       context.req.raw,
       context.req.param('slug'),
@@ -1046,7 +1071,7 @@ export function registerRestRoutes(
     );
   });
   app.put('/api/tenants/:slug/security', async (context) => {
-    if (!dependencies.selfSignupEnabled) return context.notFound();
+    if (!dependencies.accountSecurityEnabled) return context.notFound();
     const guard = await ownerTenantGuard(
       context.req.raw,
       context.req.param('slug'),
@@ -1073,7 +1098,7 @@ export function registerRestRoutes(
     );
   });
   app.post('/api/tenants/:slug/users/:userId/totp-reset', async (context) => {
-    if (!dependencies.selfSignupEnabled) return context.notFound();
+    if (!dependencies.accountSecurityEnabled) return context.notFound();
     const guard = await ownerTenantGuard(
       context.req.raw,
       context.req.param('slug'),
@@ -1187,15 +1212,19 @@ export function registerRestRoutes(
       String(body.password).length < 12
     )
       return error('notFound', '招待が見つかりません', 404);
-    const requirementRow = await one(
-      db,
-      'SELECT t.require_totp AS require_totp FROM roles r JOIN tenants t ON t.id=r.tenant_id WHERE r.id=?',
-      invitation.role_id,
-    );
-    const acceptanceStep = loginStepDecide({
-      hasActiveCredential: false,
-      requiredByTenant: Number(requirementRow?.require_totp) === 1,
-    });
+    const requirementRow = dependencies.accountSecurityEnabled
+      ? await one(
+          db,
+          'SELECT t.require_totp AS require_totp FROM roles r JOIN tenants t ON t.id=r.tenant_id WHERE r.id=?',
+          invitation.role_id,
+        )
+      : null;
+    const acceptanceStep = dependencies.accountSecurityEnabled
+      ? loginStepDecide({
+          hasActiveCredential: false,
+          requiredByTenant: Number(requirementRow?.require_totp) === 1,
+        })
+      : 'session';
     if (acceptanceStep === 'enrollment' && !dependencies.totpEncryptionKey)
       return totpUnavailable();
     const userId = newId();

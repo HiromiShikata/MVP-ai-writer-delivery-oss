@@ -8,7 +8,7 @@ import type {
 } from '../../../src/shared/apiContract';
 import { FormField } from '../components/Shared';
 import { useResource } from '../lib/useResource';
-import { useSelfSignupSettings } from './legal-document/useSelfSignupSettings';
+import { usePublicSettings } from './legal-document/usePublicSettings';
 import {
   LoginSecondFactor,
   type SecondFactorChallenge,
@@ -41,7 +41,7 @@ export function LoginScreen(): JSX.Element {
   const [challenge, setChallenge] = useState<SecondFactorChallenge | null>(
     null,
   );
-  const selfSignup = useSelfSignupSettings();
+  const selfSignup = usePublicSettings();
   if (challenge)
     return (
       <AuthCard title="二要素認証">

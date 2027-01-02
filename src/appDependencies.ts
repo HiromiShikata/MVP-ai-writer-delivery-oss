@@ -25,6 +25,7 @@ export type AppDependencies = {
   secrets: Record<string, string>;
   articleDeliveryEnabled: boolean;
   selfSignupEnabled: boolean;
+  accountSecurityEnabled: boolean;
   signupRequestRepository?: SignupRequestRepository;
   totpEncryptionKey: string | null;
 };

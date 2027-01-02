@@ -16,14 +16,14 @@ const originalLocationDescriptor = Object.getOwnPropertyDescriptor(
   'location',
 );
 
-function installAuthFetch(session: unknown) {
+function installAuthFetch(session: unknown, publicSettings: unknown = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input), 'https://writer.example.test')
         .pathname;
       return new Response(
-        JSON.stringify(path === '/api/session' ? session : {}),
+        JSON.stringify(path === '/api/session' ? session : publicSettings),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }),
@@ -231,17 +231,23 @@ describe('authentication routing', () => {
     ).toBe(false);
   });
 
-  it.each([true, false])(
-    'does not render protocol-relative links or an account tenant name with zero tenants for SuperAdmin=%s',
-    async (isSuperAdmin) => {
+  it.each([
+    [true, false],
+    [true, true],
+    [false, false],
+    [false, true],
+  ])(
+    'does not render protocol-relative links or an account tenant name with zero tenants for SuperAdmin=%s and account security=%s',
+    async (isSuperAdmin, accountSecurityEnabled) => {
       window.history.pushState(
         {},
         '',
         isSuperAdmin ? '/admin/tenants' : '/account',
       );
-      installAuthFetch({
-        user: { ...baseUser, isSuperAdmin, tenants: [] },
-      });
+      installAuthFetch(
+        { user: { ...baseUser, isSuperAdmin, tenants: [] } },
+        { selfSignupEnabled: false, accountSecurityEnabled },
+      );
       render(<App />);
       await waitRendered(() =>
         screen.getByRole('heading', {
@@ -254,7 +260,11 @@ describe('authentication routing', () => {
         ),
       ).toBe(false);
       if (!isSuperAdmin)
-        expect(document.querySelector('.tenant-switcher')).toBeNull();
+        await waitRendered(() =>
+          expect(document.querySelector('.tenant-switcher')?.textContent).toBe(
+            accountSecurityEnabled ? undefined : '',
+          ),
+        );
     },
   );
 });

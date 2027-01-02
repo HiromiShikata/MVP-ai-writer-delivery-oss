@@ -48,6 +48,7 @@ const worker = {
       secrets: worker.deliverySecrets(env),
       articleDeliveryEnabled: env.ARTICLE_DELIVERY_ENABLED === 'true',
       selfSignupEnabled: env.SELF_SIGNUP_ENABLED === 'true',
+      accountSecurityEnabled: env.ACCOUNT_SECURITY_ENABLED === 'true',
       totpEncryptionKey: worker.totpEncryptionKey(env),
       operatorNotificationEmail: String(env.OPERATOR_NOTIFICATION_EMAIL ?? ''),
     });
@@ -75,6 +76,7 @@ const worker = {
         secrets: worker.deliverySecrets(env),
         articleDeliveryEnabled: env.ARTICLE_DELIVERY_ENABLED === 'true',
         selfSignupEnabled: env.SELF_SIGNUP_ENABLED === 'true',
+        accountSecurityEnabled: env.ACCOUNT_SECURITY_ENABLED === 'true',
         totpEncryptionKey: worker.totpEncryptionKey(env),
         signupRequestRepository: new D1SignupRequestRepository(
           env.DB as D1Database,

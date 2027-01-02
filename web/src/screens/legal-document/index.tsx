@@ -2,7 +2,7 @@ import { Navigate } from 'react-router-dom';
 import type { LegalDocumentKind } from '../../../../src/domain/entity/LegalDocument';
 import { useLegalDocument } from './useLegalDocument';
 import { LegalDocumentView } from './LegalDocumentView';
-import { useSelfSignupSettings } from './useSelfSignupSettings';
+import { usePublicSettings } from './usePublicSettings';
 import { legalDocumentTitles } from '../../lib/legalDocumentSlug';
 
 export function LegalDocumentScreen({
@@ -20,7 +20,7 @@ export function LegalDocumentGate({
 }: {
   kind: LegalDocumentKind;
 }): JSX.Element | null {
-  const state = useSelfSignupSettings();
+  const state = usePublicSettings();
   if (state.kind === 'loading') return null;
   if (state.kind === 'failed')
     return (
