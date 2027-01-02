@@ -198,4 +198,42 @@ describe('series article count limit', () => {
       ),
     ).toBe(0);
   });
+
+  it('does not write or revise articles of an approved stored series whose article count is out of range', async () => {
+    const context = await setUp();
+    const database = context.dependencies.database;
+    await database
+      .prepare('INSERT INTO series VALUES (?,?,?,?,?,?,?,?,?)')
+      .bind(
+        'approved-oversized-with-article',
+        context.tenantId,
+        context.writerId,
+        '超過',
+        '確認',
+        1000,
+        'approved',
+        null,
+        null,
+      )
+      .run();
+    await database
+      .prepare('INSERT INTO articles VALUES (?,?,?,?,?,?)')
+      .bind(
+        'oversized-article',
+        'approved-oversized-with-article',
+        context.writerId,
+        1,
+        '確認',
+        'reviewing',
+      )
+      .run();
+
+    await runScheduledTasks(context.dependencies);
+
+    expect(
+      context.languageModel.requests.filter(
+        (request) => request.schemaName === 'article',
+      ),
+    ).toEqual([]);
+  });
 });
