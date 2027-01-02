@@ -286,10 +286,37 @@ async function processStyleGuide(
   );
   return result.consumed;
 }
+const maximumArticleCount = 10;
+const hasValidArticleCount = (series: DatabaseRow): boolean => {
+  const count = Number(series.article_count);
+  return Number.isInteger(count) && count >= 1 && count <= maximumArticleCount;
+};
+async function failOutOfRangeSeries(
+  dependencies: AppDependencies,
+): Promise<void> {
+  const outOfRange = await rows(
+    dependencies.database,
+    `SELECT id,article_count FROM series WHERE plan_status IN ("writing","approved") AND article_count NOT BETWEEN 1 AND ${maximumArticleCount}`,
+  );
+  for (const series of outOfRange) {
+    await dependencies.database
+      .prepare('UPDATE series SET plan_status="failed" WHERE id=?')
+      .bind(series.id)
+      .run();
+    console.error(
+      JSON.stringify({
+        source: 'scheduled-task',
+        summary: 'Series article count is out of range',
+        seriesId: String(series.id),
+        articleCount: String(series.article_count),
+      }),
+    );
+  }
+}
 async function processPlan(dependencies: AppDependencies): Promise<boolean> {
   const series = await row(
     dependencies.database,
-    'SELECT * FROM series WHERE plan_status="writing" ORDER BY id LIMIT 1',
+    `SELECT * FROM series WHERE plan_status="writing" AND article_count BETWEEN 1 AND ${maximumArticleCount} ORDER BY id LIMIT 1`,
   );
   if (!series) return false;
   const context = await seriesContext(dependencies, series);
@@ -340,10 +367,12 @@ async function processPlan(dependencies: AppDependencies): Promise<boolean> {
   return result.consumed;
 }
 async function ensureArticles(dependencies: AppDependencies): Promise<void> {
-  for (const series of await rows(
-    dependencies.database,
-    'SELECT * FROM series WHERE plan_status="approved"',
-  )) {
+  for (const series of (
+    await rows(
+      dependencies.database,
+      'SELECT * FROM series WHERE plan_status="approved"',
+    )
+  ).filter(hasValidArticleCount)) {
     for (
       let sequence = 1;
       sequence <= Number(series.article_count);
@@ -476,10 +505,12 @@ async function createArticleRevision(
 async function processArticleWriteOrRevision(
   dependencies: AppDependencies,
 ): Promise<boolean> {
-  const candidates = await rows(
-    dependencies.database,
-    'SELECT a.*,s.title AS series_title,s.purpose,s.article_count,s.tenant_id,s.writer_id AS series_writer_id FROM articles a JOIN series s ON s.id=a.series_id WHERE s.plan_status="approved" ORDER BY a.sequence',
-  );
+  const candidates = (
+    await rows(
+      dependencies.database,
+      'SELECT a.*,s.title AS series_title,s.purpose,s.article_count,s.tenant_id,s.writer_id AS series_writer_id FROM articles a JOIN series s ON s.id=a.series_id WHERE s.plan_status="approved" ORDER BY a.sequence',
+    )
+  ).filter((article) => hasValidArticleCount(article));
   for (const article of candidates) {
     const revision = await row(
       dependencies.database,
@@ -598,7 +629,7 @@ async function processWriterRevision(
 async function processReviews(dependencies: AppDependencies): Promise<boolean> {
   const candidates = await rows(
     dependencies.database,
-    'SELECT a.id AS article_id,a.series_id,a.sequence,a.aim,s.tenant_id FROM articles a JOIN series s ON s.id=a.series_id WHERE s.plan_status="approved" AND a.status IN ("writing","reviewing")',
+    `SELECT a.id AS article_id,a.series_id,a.sequence,a.aim,s.tenant_id FROM articles a JOIN series s ON s.id=a.series_id WHERE s.plan_status="approved" AND s.article_count BETWEEN 1 AND ${maximumArticleCount} AND a.status IN ("writing","reviewing")`,
   );
   for (const article of candidates) {
     const revision = await row(
@@ -724,7 +755,7 @@ async function processDeliveries(dependencies: AppDependencies): Promise<void> {
     .run();
   const due = await rows(
     dependencies.database,
-    'SELECT * FROM deliveries WHERE (status="scheduled" OR (status="sending" AND lease_until<=?)) AND scheduled_at<=? AND scheduled_at>=? AND (next_attempt_at IS NULL OR next_attempt_at<=?)',
+    `SELECT d.* FROM deliveries d JOIN articles a ON a.id=d.article_id JOIN series s ON s.id=a.series_id WHERE (d.status="scheduled" OR (d.status="sending" AND d.lease_until<=?)) AND d.scheduled_at<=? AND d.scheduled_at>=? AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=?) AND s.article_count BETWEEN 1 AND ${maximumArticleCount}`,
     now,
     now,
     lateCutoff,
@@ -812,7 +843,9 @@ async function processDeliveries(dependencies: AppDependencies): Promise<void> {
       console.error(error);
       try {
         const detail =
-          error instanceof Error ? (error.stack ?? error.message) : String(error);
+          error instanceof Error
+            ? (error.stack ?? error.message)
+            : String(error);
         await recordOperatorErrorReport(
           dependencies.database,
           dependencies.clock,
@@ -896,6 +929,7 @@ export async function runScheduledTasks(
   }
   if (!dependencies.articleDeliveryEnabled) return;
   const deadline = Date.now() + 10 * 60_000;
+  await failOutOfRangeSeries(dependencies);
   await ensureArticles(dependencies);
   while (Date.now() < deadline) {
     const consumed =
