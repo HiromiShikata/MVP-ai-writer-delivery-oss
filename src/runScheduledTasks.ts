@@ -485,10 +485,12 @@ async function createArticleRevision(
 async function processArticleWriteOrRevision(
   dependencies: AppDependencies,
 ): Promise<boolean> {
-  const candidates = await rows(
-    dependencies.database,
-    'SELECT a.*,s.title AS series_title,s.purpose,s.article_count,s.tenant_id,s.writer_id AS series_writer_id FROM articles a JOIN series s ON s.id=a.series_id WHERE s.plan_status="approved" ORDER BY a.sequence',
-  );
+  const candidates = (
+    await rows(
+      dependencies.database,
+      'SELECT a.*,s.title AS series_title,s.purpose,s.article_count,s.tenant_id,s.writer_id AS series_writer_id FROM articles a JOIN series s ON s.id=a.series_id WHERE s.plan_status="approved" ORDER BY a.sequence',
+    )
+  ).filter((article) => hasValidArticleCount(article));
   for (const article of candidates) {
     const revision = await row(
       dependencies.database,
