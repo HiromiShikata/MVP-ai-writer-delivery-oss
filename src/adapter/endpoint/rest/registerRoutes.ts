@@ -5,7 +5,10 @@ import {
   hash,
   verifyPassword,
 } from '../../repository/D1InitialAccountBootstrap';
-import { permissionCodes } from '../../../shared/apiContract';
+import {
+  permissionCodes,
+  seriesCreateRequestSchema,
+} from '../../../shared/apiContract';
 import type { AppDependencies } from '../../../appDependencies';
 import {
   AttemptLimitUnavailableError,
@@ -1616,13 +1619,6 @@ export function registerRestRoutes(
           .prepare('INSERT INTO user_channels VALUES (?,?)')
           .bind(user.id, channelId),
       ),
-      ...(membershipStatus === 'active'
-        ? [
-            db
-              .prepare('UPDATE users SET status="active" WHERE id=?')
-              .bind(user.id),
-          ]
-        : []),
     ]);
     return json({ id: user.id });
   });
@@ -2126,6 +2122,8 @@ export function registerRestRoutes(
     );
     if ('response' in guard) return guard.response;
     const body = await parseBody(context.req.raw);
+    if (!seriesCreateRequestSchema.safeParse(body).success)
+      return error('invalidRequest', '入力内容が不正です', 400);
     const writer = await one(
       db,
       'SELECT id FROM writers WHERE id=? AND tenant_id=?',

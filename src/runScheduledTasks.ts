@@ -286,10 +286,17 @@ async function processStyleGuide(
   );
   return result.consumed;
 }
+// Series with a stored article count outside the accepted range are left out
+// of the shared scheduler so that they cannot occupy its work.
+const maximumArticleCount = 10;
+const hasValidArticleCount = (series: DatabaseRow): boolean => {
+  const count = Number(series.article_count);
+  return Number.isInteger(count) && count >= 1 && count <= maximumArticleCount;
+};
 async function processPlan(dependencies: AppDependencies): Promise<boolean> {
   const series = await row(
     dependencies.database,
-    'SELECT * FROM series WHERE plan_status="writing" ORDER BY id LIMIT 1',
+    `SELECT * FROM series WHERE plan_status="writing" AND article_count BETWEEN 1 AND ${maximumArticleCount} ORDER BY id LIMIT 1`,
   );
   if (!series) return false;
   const context = await seriesContext(dependencies, series);
@@ -340,10 +347,12 @@ async function processPlan(dependencies: AppDependencies): Promise<boolean> {
   return result.consumed;
 }
 async function ensureArticles(dependencies: AppDependencies): Promise<void> {
-  for (const series of await rows(
-    dependencies.database,
-    'SELECT * FROM series WHERE plan_status="approved"',
-  )) {
+  for (const series of (
+    await rows(
+      dependencies.database,
+      'SELECT * FROM series WHERE plan_status="approved"',
+    )
+  ).filter(hasValidArticleCount)) {
     for (
       let sequence = 1;
       sequence <= Number(series.article_count);
