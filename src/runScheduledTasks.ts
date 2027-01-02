@@ -286,8 +286,6 @@ async function processStyleGuide(
   );
   return result.consumed;
 }
-// Series with a stored article count outside the accepted range are left out
-// of the shared scheduler so that they cannot occupy its work.
 const maximumArticleCount = 10;
 const hasValidArticleCount = (series: DatabaseRow): boolean => {
   const count = Number(series.article_count);
