@@ -23,7 +23,6 @@ export const userTotpAttemptFailureRecord = async (
   userId: string,
   nowIso: string,
 ): Promise<void> =>
-  // One atomic repository operation, so concurrent failures are never lost.
   repository.recordAttemptFailure({
     userId,
     nowIso,

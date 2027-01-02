@@ -184,8 +184,6 @@ export class D1UserTotpCredentialRepository implements UserTotpCredentialReposit
     lockedUntil: string;
   }): Promise<void> {
     const firstFailureLocks = 1 >= input.failureLimit;
-    // A single upsert increments the count in the database, so concurrent
-    // failures each add one instead of overwriting the others' increments.
     await this.database
       .prepare(
         'INSERT INTO user_totp_attempt_guards (user_id,failed_attempt_count,locked_until,updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET failed_attempt_count=CASE WHEN user_totp_attempt_guards.failed_attempt_count+1 < ? THEN user_totp_attempt_guards.failed_attempt_count+1 ELSE 0 END, locked_until=CASE WHEN user_totp_attempt_guards.failed_attempt_count+1 < ? THEN user_totp_attempt_guards.locked_until ELSE ? END, updated_at=?',
